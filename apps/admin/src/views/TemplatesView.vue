@@ -174,5 +174,5 @@ async function remove(template: Template): Promise<void> {
 
 <style scoped>
 .process-list { display: flex; flex-wrap: wrap; gap: 8px; }
-.process-chip { background: #f4f6fb; border: 1px solid var(--border); border-radius: 7px; padding: 5px 9px; font-size: 12px; }
+.process-chip { background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-tag); padding: 5px 9px; font-size: 13px; }
 </style>

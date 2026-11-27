@@ -102,7 +102,7 @@ export class PayrollService {
     );
   }
 
-  /** 计算某员工某款工资明细（可用于结算与工价重算） */
+  /** 计算某员工某款工资明细（用于工资查询与结算） */
   async computeDetail(
     companyId: string,
     styleId: string,
@@ -191,6 +191,7 @@ export class PayrollService {
         name: string;
         quantity: number;
         amount: Prisma.Decimal;
+        calculated_amount: Prisma.Decimal;
         settlement_id: string | null;
         total_amount: Prisma.Decimal | null;
         settled_at: Date | null;
@@ -200,7 +201,13 @@ export class PayrollService {
              e.employee_no,
              e.name,
              COALESCE(SUM(b.quantity), 0)::int AS quantity,
-             COALESCE(SUM(b.quantity * sp.unit_price), 0) AS amount,
+             COALESCE(
+               CASE WHEN s.id IS NOT NULL
+                    THEN MAX(s.total_amount)
+                    ELSE SUM(b.quantity * sp.unit_price)
+               END, 0
+             ) AS amount,
+             COALESCE(SUM(b.quantity * sp.unit_price), 0) AS calculated_amount,
              s.id AS settlement_id,
              s.total_amount,
              s.settled_at
@@ -239,14 +246,12 @@ export class PayrollService {
         name: row.name,
         quantity: row.quantity,
         amount,
+        calculatedAmount: formatAmount(toDecimal(row.calculated_amount)),
         settled: Boolean(row.settlement_id),
         settlementId: row.settlement_id,
         settledAmount,
         settledAt: row.settled_at,
-        difference:
-          settledAmount !== null
-            ? formatAmount(toDecimal(amount).sub(toDecimal(settledAmount)))
-            : null,
+        difference: null,
       };
     });
   }
@@ -274,6 +279,7 @@ export class PayrollService {
         status: string;
         quantity: number;
         amount: Prisma.Decimal;
+        calculated_amount: Prisma.Decimal;
         settlement_id: string | null;
         total_amount: Prisma.Decimal | null;
         settled_at: Date | null;
@@ -285,7 +291,13 @@ export class PayrollService {
              st.name,
              st.status,
              COALESCE(SUM(b.quantity), 0)::int AS quantity,
-             COALESCE(SUM(b.quantity * sp.unit_price), 0) AS amount,
+             COALESCE(
+               CASE WHEN s.id IS NOT NULL
+                    THEN MAX(s.total_amount)
+                    ELSE SUM(b.quantity * sp.unit_price)
+               END, 0
+             ) AS amount,
+             COALESCE(SUM(b.quantity * sp.unit_price), 0) AS calculated_amount,
              s.id AS settlement_id,
              s.total_amount,
              s.settled_at,
@@ -343,6 +355,7 @@ export class PayrollService {
         styleStatus: row.status,
         quantity: row.quantity,
         amount: formatAmount(toDecimal(row.amount)),
+        calculatedAmount: formatAmount(toDecimal(row.calculated_amount)),
         settled: Boolean(row.settlement_id),
         settlementId: row.settlement_id,
         settledAmount: row.total_amount ? row.total_amount.toFixed(2) : null,
@@ -397,6 +410,82 @@ export class PayrollService {
 
     const detail = await this.computeDetail(companyId, styleId, employeeId);
 
+    if (settlement) {
+      const [processItems, reportItems] = await Promise.all([
+        this.prisma.settlement_process_items.findMany({
+          where: {
+            company_id: companyId,
+            settlement_id: settlement.id,
+          },
+          select: {
+            process_name: true,
+            group_name: true,
+            quantity: true,
+            unit_price: true,
+            amount: true,
+          },
+        }),
+        this.prisma.settlement_report_items.findMany({
+          where: {
+            company_id: companyId,
+            settlement_id: settlement.id,
+          },
+          select: {
+            report_id: true,
+            process_name: true,
+            bundle_no: true,
+            size: true,
+            quantity: true,
+            unit_price: true,
+            amount: true,
+          },
+        }),
+      ]);
+
+      const processes = processItems.map((item) => ({
+        styleProcessId: '',
+        processName: item.process_name,
+        groupName: item.group_name,
+        quantity: item.quantity,
+        unitPrice: item.unit_price.toFixed(3),
+        amount: item.amount.toFixed(3),
+      }));
+
+      return {
+        style,
+        employee: {
+          id: employee.id,
+          name: employee.name,
+          employeeNo: employee.employee_no,
+        },
+        processes,
+        reports: reportItems.map((item) => ({
+          reportId: item.report_id,
+          styleProcessId: '',
+          processName: item.process_name,
+          bundleId: '',
+          bundleNo: item.bundle_no,
+          size: item.size,
+          quantity: item.quantity,
+          unitPrice: item.unit_price.toFixed(3),
+          amount: item.amount.toFixed(3),
+          reportedAt: settlement.settled_at,
+          source: 'settlement',
+        })),
+        totalQuantity: processes.reduce((sum, item) => sum + item.quantity, 0),
+        totalAmount: settlement.total_amount.toFixed(2),
+        settlement: {
+          id: settlement.id,
+          totalAmount: settlement.total_amount.toFixed(2),
+          paymentMethod: settlement.payment_method,
+          settledAt: settlement.settled_at,
+          remark: settlement.remark,
+          operator: settlement.admins?.name ?? null,
+          difference: null,
+        },
+      };
+    }
+
     return {
       style,
       employee: {
@@ -405,21 +494,7 @@ export class PayrollService {
         employeeNo: employee.employee_no,
       },
       ...detail,
-      settlement: settlement
-        ? {
-            id: settlement.id,
-            totalAmount: settlement.total_amount.toFixed(2),
-            paymentMethod: settlement.payment_method,
-            settledAt: settlement.settled_at,
-            remark: settlement.remark,
-            operator: settlement.admins?.name ?? null,
-            difference: formatAmount(
-              toDecimal(detail.totalAmount).sub(
-                toDecimal(settlement.total_amount),
-              ),
-            ),
-          }
-        : null,
+      settlement: null,
     };
   }
 

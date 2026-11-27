@@ -2,123 +2,95 @@
 import { ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 
-import BottomNav from '../../components/BottomNav.vue';
 import { api } from '../../api';
 import { getProfile, guard } from '../../utils/auth';
-import { toastError } from '../../utils/request';
+import { formatMoney, formatQuantity } from '../../utils/money';
 
+/**
+ * 兼容入口页：导航已改为「报工/记录/工资/我的」，首页不再挂底部导航。
+ * 保留本页仅用于旧链接与「查看概览」，主入口是报工页。
+ */
 const loading = ref(true);
+const errorText = ref('');
 const data = ref<Awaited<ReturnType<typeof api.myDashboard>> | null>(null);
 const profile = getProfile();
 
-onShow(async () => {
-  if (!guard('employee')) return;
+async function load(): Promise<void> {
   loading.value = true;
+  errorText.value = '';
   try {
     data.value = await api.myDashboard();
   } catch (error) {
-    toastError(error);
+    errorText.value = error instanceof Error ? error.message : '加载失败';
   } finally {
     loading.value = false;
   }
+}
+
+onShow(() => {
+  if (!guard('employee')) return;
+  void load();
 });
 
-function go(url: string): void {
-  uni.navigateTo({ url });
+function goReport(): void {
+  uni.reLaunch({ url: '/pages/employee/report' });
 }
 </script>
 
 <template>
-  <view class="page with-nav">
-    <view class="hero">
-      <view class="row between">
-        <view>
-          <view class="hello">你好，{{ data?.employee.name || profile?.name }}</view>
-          <view class="company">{{ data?.employee.companyName || profile?.companyName }}</view>
-        </view>
-        <view class="badge">员工 {{ data?.employee.employeeNo || '' }}</view>
-      </view>
-      <view class="hero-stats">
-        <view class="hero-stat">
-          <view class="hero-label">本月计件</view>
-          <view class="hero-value">{{ data?.month.quantity ?? 0 }}</view>
-        </view>
-        <view class="hero-stat">
-          <view class="hero-label">本月工资</view>
-          <view class="hero-value">¥{{ data?.month.amount ?? '0.00' }}</view>
-        </view>
+  <view class="page">
+    <view class="page-head">
+      <view class="page-title">你好，{{ data?.employee.name || profile?.name || '员工' }}</view>
+      <view class="page-sub">{{ data?.employee.companyName || profile?.companyName || '' }}</view>
+    </view>
+
+    <view v-if="loading && !data">
+      <view v-for="index in 3" :key="index" class="skeleton-card">
+        <view class="skeleton skeleton-line w60"></view>
       </view>
     </view>
 
-    <view class="grid-2" style="margin-top: -30rpx">
-      <view class="stat-box">
-        <view class="stat-label">待审核报工</view>
-        <view class="stat-value">{{ data?.pendingReports ?? 0 }}</view>
-      </view>
-      <view class="stat-box">
-        <view class="stat-label">未结算工资</view>
-        <view class="stat-value" style="font-size: 32rpx">¥{{ data?.unsettled.amount ?? '0.00' }}</view>
-        <view class="muted small">{{ data?.unsettled.styles ?? 0 }} 个款式待结算</view>
-      </view>
+    <view v-else-if="errorText && !data" class="error-state">
+      <view class="error-text">{{ errorText }}</view>
+      <button class="btn primary" @click="load">重新加载</button>
     </view>
 
-    <view class="card" style="margin-top: 20rpx">
-      <view class="card-title">快捷操作</view>
-      <view class="quick-grid">
-        <view class="quick primary" @click="go('/pages/employee/report')">
-          <view class="quick-icon">＋</view>
-          <view class="quick-title">去报工</view>
-          <view class="quick-sub">选择款式、工序、捆号</view>
-        </view>
-        <view class="quick" @click="go('/pages/employee/reports')">
-          <view class="quick-icon">☰</view>
-          <view class="quick-title">我的报工</view>
-          <view class="quick-sub">查看进度与审核结果</view>
-        </view>
-        <view class="quick" @click="go('/pages/employee/wages')">
-          <view class="quick-icon">¥</view>
-          <view class="quick-title">我的工资</view>
-          <view class="quick-sub">按款式查看明细</view>
-        </view>
-        <view class="quick" @click="go('/pages/employee/disputes')">
-          <view class="quick-icon">!</view>
-          <view class="quick-title">报工争议</view>
-          <view class="quick-sub">归属有误可发起申诉</view>
+    <template v-else>
+      <view class="card">
+        <view class="card-title">本月概览</view>
+        <view class="grid-2">
+          <view class="stat-box">
+            <view class="stat-label">本月计件</view>
+            <view class="stat-value">{{ formatQuantity(data?.month.quantity) }} 件</view>
+          </view>
+          <view class="stat-box">
+            <view class="stat-label">本月工资</view>
+            <view class="stat-value">¥{{ formatMoney(data?.month.amount) }}</view>
+          </view>
+          <view class="stat-box">
+            <view class="stat-label">待审核报工</view>
+            <view class="stat-value">{{ data?.pendingReports ?? 0 }} 条</view>
+          </view>
+          <view class="stat-box">
+            <view class="stat-label">未结算工资</view>
+            <view class="stat-value">¥{{ formatMoney(data?.unsettled.amount) }}</view>
+          </view>
         </view>
       </view>
-    </view>
 
-    <view v-if="(data?.pendingDisputes ?? 0) > 0" class="alert warn">
-      你有 {{ data?.pendingDisputes }} 条待处理争议，管理员处理后会更新结果。
-    </view>
+      <button class="btn primary" @click="goReport">去报工</button>
 
-    <view class="alert info">
-      报工数量自动取捆号数量，无需手动输入。同一捆号同一工序只能由一名员工报工。
-    </view>
-
-    <BottomNav active="home" />
+      <view class="alert info tip">
+        报工入口已放在底部导航第一个位置，日常从「报工」页开始即可。
+      </view>
+    </template>
   </view>
 </template>
 
-<style scoped>
-.hero {
-  background: linear-gradient(160deg, #3556d6, #5b78ea);
-  border-radius: 24rpx;
-  padding: 32rpx;
-  color: #fff;
-  margin-bottom: 50rpx;
+<style scoped lang="scss">
+@use '../../styles/tokens' as *;
+
+.tip {
+  margin-top: 20rpx;
 }
-.hello { font-size: 36rpx; font-weight: 700; }
-.company { font-size: 24rpx; opacity: 0.85; margin-top: 6rpx; }
-.badge { background: rgba(255, 255, 255, 0.2); border-radius: 999rpx; padding: 6rpx 18rpx; font-size: 22rpx; }
-.hero-stats { display: flex; margin-top: 30rpx; }
-.hero-stat { flex: 1; }
-.hero-label { font-size: 22rpx; opacity: 0.8; }
-.hero-value { font-size: 40rpx; font-weight: 700; margin-top: 4rpx; }
-.quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16rpx; }
-.quick { background: #f7f8fc; border-radius: 16rpx; padding: 22rpx; }
-.quick.primary { background: #eef2ff; }
-.quick-icon { font-size: 32rpx; color: #3556d6; }
-.quick-title { font-size: 28rpx; font-weight: 600; margin-top: 8rpx; }
-.quick-sub { font-size: 22rpx; color: #6b7280; margin-top: 4rpx; }
 </style>

@@ -92,6 +92,10 @@ export class ListReportsQueryDto extends PaginationQueryDto {
   employeeId?: string;
 
   @IsOptional()
+  @IsUUID('4')
+  styleProcessId?: string;
+
+  @IsOptional()
   @IsIn(['pending', 'approved', 'rejected'])
   status?: 'pending' | 'approved' | 'rejected';
 

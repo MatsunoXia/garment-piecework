@@ -41,7 +41,8 @@ export function goHome(role?: Role): void {
     return;
   }
   if (target === 'employee') {
-    uni.reLaunch({ url: '/pages/employee/home' });
+    // 员工端首页即「报工」页（导航 5 → 4，home 仅作兼容入口）
+    uni.reLaunch({ url: '/pages/employee/report' });
     return;
   }
   uni.reLaunch({ url: '/pages/join/index' });

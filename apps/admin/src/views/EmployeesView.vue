@@ -222,7 +222,10 @@ async function copyToken(): Promise<void> {
         <tbody>
           <tr v-for="row in rows" :key="row.id">
             <td class="mono">{{ row.employeeNo }}</td>
-            <td><strong>{{ row.name }}</strong><div v-if="row.remark" class="hint">{{ row.remark }}</div></td>
+            <td>
+              <router-link :to="`/employees/${row.id}`"><strong>{{ row.name }}</strong></router-link>
+              <div v-if="row.remark" class="hint">{{ row.remark }}</div>
+            </td>
             <td>
               <span v-if="row.workshops.length === 0" class="muted">未分配</span>
               <span v-for="workshop in row.workshops" :key="workshop.id" class="tag tag-gray" style="margin-right: 4px">{{ workshop.name }}</span>

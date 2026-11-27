@@ -96,16 +96,16 @@ async function submit(): Promise<void> {
 <style scoped>
 .login-page {
   min-height: 100vh; display: grid; place-items: center; padding: 24px;
-  background: radial-gradient(1200px 500px at 15% 0%, #e8edff 0%, transparent 60%), var(--bg);
+  background: var(--bg);
 }
 .login-card {
-  width: 100%; max-width: 420px; background: #fff; border: 1px solid var(--border);
-  border-radius: 14px; padding: 28px; box-shadow: var(--shadow);
+  width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius-card); padding: 28px; box-shadow: var(--shadow);
 }
 .login-brand { display: flex; gap: 12px; align-items: center; margin-bottom: 22px; }
 .login-mark {
-  width: 42px; height: 42px; border-radius: 11px; background: var(--primary); color: #fff;
-  display: grid; place-items: center; font-weight: 700; font-size: 18px;
+  width: 40px; height: 40px; border-radius: var(--radius); background: var(--primary); color: #fff;
+  display: grid; place-items: center; font-weight: 700; font-size: 17px;
 }
 .login-brand h1 { font-size: 18px; }
 .login-brand p { margin: 2px 0 0; font-size: 12px; }

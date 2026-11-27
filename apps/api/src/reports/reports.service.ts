@@ -105,7 +105,7 @@ export class ReportsService {
         company_id: companyId,
         style_id: styleId,
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, unit_price: true },
     });
 
     if (!process) {
@@ -115,8 +115,14 @@ export class ReportsService {
       );
     }
 
-    const bundle = await tx.bundles.findFirst({
-      where: { id: bundleId, company_id: companyId, style_id: styleId },
+    if (process.unit_price === null) {
+      throw BusinessException.conflict(
+        'PROCESS_NOT_PRICED',
+        `工序「${process.name}」尚未定价，暂不能报工，请联系管理员补录工价`,
+      );
+    }
+
+    const bundle = await tx.bundles.findFirst({      where: { id: bundleId, company_id: companyId, style_id: styleId },
       select: { id: true, bundle_no: true, quantity: true },
     });
 
@@ -412,6 +418,9 @@ export class ReportsService {
       company_id: admin.companyId,
       ...(query.styleId ? { style_id: query.styleId } : {}),
       ...(query.employeeId ? { employee_id: query.employeeId } : {}),
+      ...(query.styleProcessId
+        ? { style_process_id: query.styleProcessId }
+        : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(range ? { reported_at: range } : {}),
       ...(query.keyword
@@ -490,7 +499,11 @@ export class ReportsService {
     reject_reason: string | null;
     operator_remark: string | null;
     styles: { id: string; style_no: string; name: string; status: string };
-    style_processes: { id: string; name: string; unit_price: Prisma.Decimal };
+    style_processes: {
+      id: string;
+      name: string;
+      unit_price: Prisma.Decimal | null;
+    };
     bundles: {
       id: string;
       bundle_no: number;
@@ -519,7 +532,9 @@ export class ReportsService {
       process: {
         id: row.style_processes.id,
         name: row.style_processes.name,
-        unitPrice: row.style_processes.unit_price.toFixed(3),
+        unitPrice: row.style_processes.unit_price
+          ? row.style_processes.unit_price.toFixed(3)
+          : null,
       },
       bundle: {
         id: row.bundles.id,

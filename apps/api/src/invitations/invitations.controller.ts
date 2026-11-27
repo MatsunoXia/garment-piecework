@@ -3,7 +3,7 @@ import {
   Controller,
   Get,
   Param,
-  Patch,
+  Put,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -40,7 +40,7 @@ export class InvitationsController {
     return this.service.getOrCreateCompanyInvitation(user, dto.expiresInDays);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @ApiOperation({ summary: '停用 / 启用公司NO' })
   update(
     @CurrentUser() user: AuthUser,

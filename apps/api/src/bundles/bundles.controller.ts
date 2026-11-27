@@ -4,7 +4,7 @@ import {
   Delete,
   Get,
   Param,
-  Patch,
+  Put,
   Post,
   Query,
   StreamableFile,
@@ -30,6 +30,7 @@ import {
   ConfirmImportBundlesDto,
   CreateBundleDto,
   ListBundlesQueryDto,
+  TextPreviewBundlesDto,
   UpdateBundleDto,
 } from './dto/bundle.dto.js';
 import { BundlesService } from './bundles.service.js';
@@ -70,6 +71,25 @@ export class BundlesController {
     @Body() dto: BatchCreateBundlesDto,
   ) {
     return this.service.batchCreateBundles(user, styleId, dto);
+  }
+
+  @Post('styles/:styleId/bundles/text-preview')
+  @ApiOperation({ summary: '捆号文本批量解析预览（不写库）' })
+  textPreview(
+    @CurrentUser() user: AuthUser,
+    @Param('styleId') styleId: string,
+    @Body() dto: TextPreviewBundlesDto,
+  ) {
+    return this.service.previewTextBundles(user, styleId, dto.text);
+  }
+
+  @Get('styles/:styleId/bundles/status')
+  @ApiOperation({ summary: '捆号 × 工序报工状态总览' })
+  status(
+    @CurrentUser() user: AuthUser,
+    @Param('styleId') styleId: string,
+  ) {
+    return this.service.listBundleStatus(user, styleId);
   }
 
   @Get('styles/:styleId/bundles/availability')
@@ -122,7 +142,7 @@ export class BundlesController {
     return this.service.confirmImport(user, styleId, dto.rows);
   }
 
-  @Patch('bundles/:id')
+  @Put('bundles/:id')
   @ApiOperation({ summary: '修改捆号（有报工历史后只能改备注）' })
   update(
     @CurrentUser() user: AuthUser,

@@ -1,0 +1,45 @@
+// =============================================================================
+// 设计 token（唯一色值来源，业务页面禁止再写死旧色值）
+// 规范：背景 #F4F6F5 / 卡片 #FFFFFF / 主色 #167D75；禁渐变、禁 999rpx 胶囊、禁重阴影
+// =============================================================================
+
+// 颜色
+$c-bg: #f4f6f5;
+$c-card: #ffffff;
+$c-primary: #167d75;
+$c-primary-press: #126b64;
+$c-primary-soft: #e8f3f1;
+$c-text: #26332f;
+$c-text-sub: #89938f;
+$c-border: #e4e9e6;
+$c-warning: #c97a15;
+$c-warning-soft: #fcf0de;
+$c-success: #2c9a63;
+$c-success-soft: #e7f4ec;
+$c-danger: #c0433b;
+$c-danger-soft: #fbedec;
+$c-skeleton: #eef1ef;
+$c-mask: rgba(38, 51, 47, 0.45);
+
+// 圆角（禁用 999rpx 胶囊）
+$radius-card: 24rpx;
+$radius-control: 20rpx;
+$radius-tag: 12rpx;
+
+// 阴影（唯一允许的阴影）
+$shadow-card: 0 2rpx 4rpx rgba(38, 51, 47, 0.06);
+
+// 字号
+$font-body: 30rpx;
+$font-sub: 26rpx;
+$font-tag: 24rpx;
+
+// 控件与按钮高度
+$height-control: 88rpx;
+$height-btn: 88rpx;
+$height-btn-primary: 96rpx;
+
+// 层级（弹窗高于底部导航）
+$z-nav: 80;
+$z-mask: 90;
+$z-panel: 91;

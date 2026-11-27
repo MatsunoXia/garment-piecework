@@ -68,6 +68,12 @@ export class ListBundlesQueryDto extends PaginationQueryDto {
   reported?: number;
 }
 
+export class TextPreviewBundlesDto {
+  @IsString()
+  @MaxLength(50000)
+  text!: string;
+}
+
 export class ImportBundleRowDto {
   @IsOptional()
   @Type(() => Number)

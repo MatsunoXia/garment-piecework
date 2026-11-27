@@ -40,6 +40,42 @@
       "style": { "navigationBarTitleText": "管理工作台" }
     },
     {
+      "path": "pages/admin/styles/index",
+      "style": { "navigationBarTitleText": "款式管理" }
+    },
+    {
+      "path": "pages/admin/styles/create",
+      "style": { "navigationBarTitleText": "创建款式" }
+    },
+    {
+      "path": "pages/admin/styles/detail",
+      "style": { "navigationBarTitleText": "款式详情" }
+    },
+    {
+      "path": "pages/admin/bundles/index",
+      "style": { "navigationBarTitleText": "捆号管理" }
+    },
+    {
+      "path": "pages/admin/employees/index",
+      "style": { "navigationBarTitleText": "员工管理" }
+    },
+    {
+      "path": "pages/admin/employees/detail",
+      "style": { "navigationBarTitleText": "员工详情" }
+    },
+    {
+      "path": "pages/admin/workshops/index",
+      "style": { "navigationBarTitleText": "车间管理" }
+    },
+    {
+      "path": "pages/admin/company/index",
+      "style": { "navigationBarTitleText": "我的与公司" }
+    },
+    {
+      "path": "pages/admin/groups/index",
+      "style": { "navigationBarTitleText": "工序分组" }
+    },
+    {
       "path": "pages/admin/review",
       "style": { "navigationBarTitleText": "报工审核" }
     },
@@ -63,7 +99,7 @@
   "globalStyle": {
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "计件工资",
-    "navigationBarBackgroundColor": "#3556d6",
-    "backgroundColor": "#f5f6fa"
+    "navigationBarBackgroundColor": "#167D75",
+    "backgroundColor": "#F4F6F5"
   }
 }

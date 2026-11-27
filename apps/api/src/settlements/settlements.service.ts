@@ -31,26 +31,6 @@ export class SettlementsService {
     private readonly operationLog: OperationLogService,
   ) {}
 
-  private async loadManualDelta(
-    client: Prisma.TransactionClient | PrismaService,
-    companyId: string,
-    settlementId: string,
-  ): Promise<string> {
-    const log = await client.operation_logs.findFirst({
-      where: {
-        company_id: companyId,
-        action_type: 'settlement.adjust',
-        target_type: 'settlement',
-        target_id: settlementId,
-      },
-      select: { detail: true },
-      orderBy: { created_at: 'desc' },
-    });
-
-    const detail = log?.detail as { delta?: string } | null;
-    return detail?.delta ?? '0';
-  }
-
   /** 创建结算：员工 + 款式，只统计已通过报工，金额由后端精确计算 */
   async createSettlement(user: AuthUser, dto: CreateSettlementDto) {
     const admin = await this.access.requireAdmin(user);
@@ -402,177 +382,128 @@ export class SettlementsService {
   }
 
   /** 修正结算记录：保留修改前后内容、操作者、时间与原因 */
-  async updateSettlement(
+  async createBatchSettlements(
     user: AuthUser,
-    settlementId: string,
-    dto: UpdateSettlementDto,
+    dto: {
+      styleId: string;
+      employeeIds: string[];
+      paymentMethod: 'cash' | 'wechat_transfer' | 'other';
+      remark?: string;
+    },
   ) {
     const admin = await this.access.requireAdmin(user);
 
-    const settlement = await this.prisma.settlements.findFirst({
-      where: { id: settlementId, company_id: admin.companyId },
-      select: {
-        id: true,
-        total_amount: true,
-        payment_method: true,
-        remark: true,
-        style_id: true,
-        employee_id: true,
-        employees: { select: { name: true, employee_no: true } },
-        styles: { select: { name: true, style_no: true } },
-      },
+    const style = await this.prisma.styles.findFirst({
+      where: { id: dto.styleId, company_id: admin.companyId },
+      select: { id: true, name: true, style_no: true, status: true },
     });
 
-    if (!settlement) {
-      throw BusinessException.notFound('SETTLEMENT_NOT_FOUND', '结算记录不存在');
+    if (!style) {
+      throw BusinessException.notFound('STYLE_NOT_FOUND', '款式不存在');
     }
 
-    let autoAmount: string | null = null;
-    let delta: string | null = null;
+    if (style.status !== 'completed' && style.status !== 'settled') {
+      throw BusinessException.conflict(
+        'STYLE_NOT_COMPLETED',
+        '款式尚未标记完成，不能进行结算。请先处理完待审核报工、待处理争议和未定价工序，并标记款式完成。',
+      );
+    }
 
-    if (dto.totalAmount !== undefined) {
-      const detail = await this.payroll.computeDetail(
+    const employeeIds = Array.from(new Set(dto.employeeIds));
+    if (employeeIds.length === 0) {
+      throw BusinessException.badRequest('EMPTY_EMPLOYEES', '请选择要结算的员工');
+    }
+
+    const existing = await this.prisma.settlements.findMany({
+      where: {
+        company_id: admin.companyId,
+        style_id: style.id,
+        employee_id: { in: employeeIds },
+      },
+      select: { employee_id: true },
+    });
+
+    if (existing.length > 0) {
+      throw BusinessException.conflict(
+        'SETTLEMENT_ALREADY_EXISTS',
+        `有 ${existing.length} 名员工已结算该款式，请刷新后重新选择未结算员工`,
+        { employeeIds: existing.map((item) => item.employee_id) },
+      );
+    }
+
+    const prepared: Array<{
+      employee: { id: string; name: string; employee_no: string };
+      detail: Awaited<ReturnType<PayrollService['computeDetail']>>;
+    }> = [];
+
+    for (const employeeId of employeeIds) {
+      const employee = await this.access.getEmployeeOrThrow(
         admin.companyId,
-        settlement.style_id,
-        settlement.employee_id,
-      );
-      autoAmount = detail.totalAmount;
-      delta = formatAmount(
-        toDecimal(dto.totalAmount).sub(toDecimal(detail.totalAmount)),
-      );
-    }
-
-    const before = {
-      totalAmount: settlement.total_amount.toFixed(2),
-      paymentMethod: settlement.payment_method,
-      remark: settlement.remark,
-    };
-
-    await this.prisma.$transaction(async (tx) => {
-      await tx.settlements.update({
-        where: { id: settlement.id },
-        data: {
-          ...(dto.totalAmount !== undefined
-            ? { total_amount: toDecimal(dto.totalAmount) }
-            : {}),
-          ...(dto.paymentMethod !== undefined
-            ? { payment_method: dto.paymentMethod }
-            : {}),
-          ...(dto.remark !== undefined
-            ? { remark: dto.remark.trim() || null }
-            : {}),
-        },
-      });
-
-      await this.operationLog.record(
-        {
-          companyId: admin.companyId,
-          operatorType: 'admin',
-          operatorId: admin.id,
-          actionType: 'settlement.adjust',
-          targetType: 'settlement',
-          targetId: settlement.id,
-          summary: `修正结算：${settlement.employees.name} · ${settlement.styles.name}，${before.totalAmount} → ${dto.totalAmount ?? before.totalAmount}（原因：${dto.reason}）`,
-          detail: {
-            reason: dto.reason,
-            before,
-            after: {
-              totalAmount: dto.totalAmount ?? before.totalAmount,
-              paymentMethod: dto.paymentMethod ?? before.paymentMethod,
-              remark: dto.remark !== undefined ? dto.remark.trim() || null : before.remark,
-            },
-            autoAmount,
-            delta,
-          },
-        },
-        tx,
-      );
-    });
-
-    return {
-      message:
-        '结算记录已修正。后续工价重算会保留本次人工调整差额，不会静默覆盖。',
-      autoAmount,
-      delta,
-    };
-  }
-
-  /**
-   * 工价修改后重算该款全部结算记录。
-   * 自动金额按当前工价重新计算，并保留管理员人工调整差额。
-   * 必须与工价修改处于同一事务，保证工价与结算金额一致。
-   */
-  async recalcStyleSettlements(
-    tx: Prisma.TransactionClient,
-    companyId: string,
-    styleId: string,
-    operatorAdminId: string,
-  ) {
-    const settlements = await tx.settlements.findMany({
-      where: { company_id: companyId, style_id: styleId },
-      select: {
-        id: true,
-        employee_id: true,
-        total_amount: true,
-        employees: { select: { name: true, employee_no: true } },
-      },
-    });
-
-    if (settlements.length === 0) {
-      return { settlementCount: 0, employees: [] as string[] };
-    }
-
-    const affected: string[] = [];
-
-    for (const settlement of settlements) {
-      const detail = await this.payroll.computeDetail(
-        companyId,
-        styleId,
-        settlement.employee_id,
-        tx,
+        employeeId,
       );
 
-      const manualDelta = toDecimal(
-        await this.loadManualDelta(tx, companyId, settlement.id),
-      );
-
-      let newTotal = toDecimal(detail.totalAmount).add(manualDelta);
-      if (newTotal.isNegative()) newTotal = new Prisma.Decimal(0);
-      const newTotalString = formatAmount(newTotal);
-
-      await tx.settlements.update({
-        where: { id: settlement.id },
-        data: { total_amount: newTotal },
-      });
-
-      await tx.settlement_process_items.deleteMany({
-        where: { company_id: companyId, settlement_id: settlement.id },
-      });
-      await tx.settlement_report_items.deleteMany({
-        where: { company_id: companyId, settlement_id: settlement.id },
-      });
-
-      if (detail.processes.length > 0) {
-        await tx.settlement_process_items.createMany({
-          data: detail.processes.map((process) => ({
-            id: newId(),
-            company_id: companyId,
-            settlement_id: settlement.id,
-            process_name: process.processName,
-            group_name: process.groupName,
-            quantity: process.quantity,
-            unit_price: toDecimal(process.unitPrice),
-            amount: toDecimal(process.amount),
-          })),
-        });
+      if (employee.status !== 'active') {
+        throw BusinessException.conflict(
+          'EMPLOYEE_DISABLED',
+          `员工「${employee.name}」已停用，不能结算`,
+        );
       }
 
-      if (detail.reports.length > 0) {
+      const detail = await this.payroll.computeDetail(
+        admin.companyId,
+        style.id,
+        employee.id,
+      );
+
+      if (detail.reports.length === 0) {
+        throw BusinessException.badRequest(
+          'NO_APPROVED_REPORTS',
+          `员工「${employee.name}」在该款式下没有已审核通过的报工，无法结算`,
+        );
+      }
+
+      prepared.push({ employee, detail });
+    }
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const results: Array<{ employeeId: string; settlementId: string; totalAmount: string }> = [];
+
+      for (const item of prepared) {
+        const settlementId = newId();
+
+        await tx.settlements.create({
+          data: {
+            id: settlementId,
+            company_id: admin.companyId,
+            style_id: style.id,
+            employee_id: item.employee.id,
+            total_amount: toDecimal(item.detail.totalAmount),
+            payment_method: dto.paymentMethod,
+            operator_admin_id: admin.id,
+            remark: dto.remark?.trim() || null,
+          },
+        });
+
+        if (item.detail.processes.length > 0) {
+          await tx.settlement_process_items.createMany({
+            data: item.detail.processes.map((process) => ({
+              id: newId(),
+              company_id: admin.companyId,
+              settlement_id: settlementId,
+              process_name: process.processName,
+              group_name: process.groupName,
+              quantity: process.quantity,
+              unit_price: toDecimal(process.unitPrice),
+              amount: toDecimal(process.amount),
+            })),
+          });
+        }
+
         await tx.settlement_report_items.createMany({
-          data: detail.reports.map((report) => ({
+          data: item.detail.reports.map((report) => ({
             id: newId(),
-            company_id: companyId,
-            settlement_id: settlement.id,
+            company_id: admin.companyId,
+            settlement_id: settlementId,
             report_id: report.reportId,
             process_name: report.processName,
             bundle_no: report.bundleNo,
@@ -582,30 +513,61 @@ export class SettlementsService {
             amount: toDecimal(report.amount),
           })),
         });
+
+        await this.operationLog.record(
+          {
+            companyId: admin.companyId,
+            operatorType: 'admin',
+            operatorId: admin.id,
+            actionType: 'settlement.create',
+            targetType: 'settlement',
+            targetId: settlementId,
+            summary: `批量结算：${item.employee.name}（${item.employee.employee_no}） · ${style.name}（${style.style_no}），金额 ¥${item.detail.totalAmount}`,
+            detail: {
+              employeeId: item.employee.id,
+              styleId: style.id,
+              totalAmount: item.detail.totalAmount,
+              paymentMethod: dto.paymentMethod,
+              batch: true,
+            },
+          },
+          tx,
+        );
+
+        results.push({
+          employeeId: item.employee.id,
+          settlementId,
+          totalAmount: item.detail.totalAmount,
+        });
       }
 
-      await this.operationLog.record(
-        {
-          companyId,
-          operatorType: 'admin',
-          operatorId: operatorAdminId,
-          actionType: 'settlement.recalculate',
-          targetType: 'settlement',
-          targetId: settlement.id,
-          summary: `工价变更重算结算：${settlement.employees.name}，${settlement.total_amount.toFixed(2)} → ${newTotalString}`,
-          detail: {
-            before: settlement.total_amount.toFixed(2),
-            after: newTotalString,
-            autoAmount: detail.totalAmount,
-            manualDelta: manualDelta.toFixed(3),
-          },
-        },
+      const settled = await this.styles.tryMarkStyleSettled(
         tx,
+        admin.companyId,
+        style.id,
+        admin.id,
       );
 
-      affected.push(settlement.employees.name);
-    }
+      return { results, settled };
+    });
 
-    return { settlementCount: settlements.length, employees: affected };
+    return {
+      count: created.results.length,
+      items: created.results,
+      styleSettled: created.settled,
+      message: `已结算 ${created.results.length} 名员工`,
+    };
+  }
+
+  async updateSettlement(
+    user: AuthUser,
+    settlementId: string,
+    dto: UpdateSettlementDto,
+  ) {
+    await this.access.requireAdmin(user);
+    throw BusinessException.conflict(
+      'SETTLEMENT_ADJUST_DISABLED',
+      '结算修正、重新开启和差额补发暂未开放。已结算金额保持不变。',
+    );
   }
 }

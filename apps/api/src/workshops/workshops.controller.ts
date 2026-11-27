@@ -4,7 +4,7 @@ import {
   Delete,
   Get,
   Param,
-  Patch,
+  Put,
   Post,
   Query,
   UseGuards,
@@ -45,7 +45,7 @@ export class WorkshopsController {
     return this.service.create(user, dto.name);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @ApiOperation({ summary: '修改车间名称 / 状态' })
   update(
     @CurrentUser() user: AuthUser,

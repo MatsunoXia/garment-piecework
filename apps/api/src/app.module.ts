@@ -18,6 +18,7 @@ import { OperationLogsModule } from './operation-logs/operation-logs.module.js';
 import { OrganizationModule } from './organization/organization.module.js';
 import { PayrollModule } from './payroll/payroll.module.js';
 import { ProcessesModule } from './processes/processes.module.js';
+import { ProcessGroupsModule } from './process-groups/process-groups.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { SettlementsModule } from './settlements/settlements.module.js';
 import { StylesModule } from './styles/styles.module.js';
@@ -51,6 +52,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     WorkshopsModule,
     StylesModule,
     ProcessesModule,
+    ProcessGroupsModule,
     BundlesModule,
     ReportsModule,
     DisputesModule,

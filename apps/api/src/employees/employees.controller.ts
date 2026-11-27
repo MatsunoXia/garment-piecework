@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Param,
-  Patch,
   Post,
   Put,
   Query,
@@ -90,7 +89,7 @@ export class EmployeesController {
     return this.service.getEmployee(user, id);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @Roles('admin')
   @ApiOperation({ summary: '修改员工信息' })
   update(

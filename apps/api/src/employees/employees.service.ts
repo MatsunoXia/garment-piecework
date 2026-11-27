@@ -765,10 +765,17 @@ export class EmployeesService {
   async getMyProfile(user: AuthUser) {
     const employee = await this.access.requireEmployee(user);
 
-    const rows = await this.prisma.employee_workshops.findMany({
-      where: { company_id: employee.companyId, employee_id: employee.id },
-      select: { workshops: { select: { id: true, name: true } } },
-    });
+    // 只返回布尔值，不返回 openid（避免把微信标识下发给前端）
+    const [rows, binding] = await Promise.all([
+      this.prisma.employee_workshops.findMany({
+        where: { company_id: employee.companyId, employee_id: employee.id },
+        select: { workshops: { select: { id: true, name: true } } },
+      }),
+      this.prisma.employee_wechat_bindings.findFirst({
+        where: { company_id: employee.companyId, employee_id: employee.id },
+        select: { id: true },
+      }),
+    ]);
 
     return {
       id: employee.id,
@@ -777,6 +784,7 @@ export class EmployeesService {
       companyId: employee.companyId,
       companyName: employee.companyName,
       workshops: rows.map((row) => row.workshops),
+      wechatBound: binding !== null,
     };
   }
 }

@@ -4,8 +4,8 @@ import {
   Delete,
   Get,
   Param,
-  Patch,
   Post,
+  Put,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -15,9 +15,14 @@ import type { AuthUser } from '../auth/interfaces/auth-user.interface.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import {
+  ApplyProcessTemplateDto,
+  AssignProcessGroupDto,
+  BatchCreateProcessesDto,
+  BatchProcessTextDto,
   ChangePriceDto,
   CreateProcessTemplateDto,
   CreateStyleProcessDto,
+  ReorderProcessesDto,
   UpdateProcessTemplateDto,
   UpdateStyleProcessDto,
 } from './dto/process.dto.js';
@@ -47,7 +52,47 @@ export class ProcessesController {
     return this.service.createStyleProcess(user, styleId, dto);
   }
 
-  @Patch('processes/:id')
+  @Post('styles/:styleId/processes/batch/preview')
+  @ApiOperation({ summary: '工序文本批量解析预览（不写库）' })
+  previewBatch(
+    @CurrentUser() user: AuthUser,
+    @Param('styleId') styleId: string,
+    @Body() dto: BatchProcessTextDto,
+  ) {
+    return this.service.previewBatchProcesses(user, styleId, dto.text);
+  }
+
+  @Post('styles/:styleId/processes/batch')
+  @ApiOperation({ summary: '批量保存工序（使用预览返回的 items）' })
+  createBatch(
+    @CurrentUser() user: AuthUser,
+    @Param('styleId') styleId: string,
+    @Body() dto: BatchCreateProcessesDto,
+  ) {
+    return this.service.createProcessesBatch(user, styleId, dto.items);
+  }
+
+  @Put('styles/:styleId/processes/reorder')
+  @ApiOperation({ summary: '批量调整工序顺序' })
+  reorder(
+    @CurrentUser() user: AuthUser,
+    @Param('styleId') styleId: string,
+    @Body() dto: ReorderProcessesDto,
+  ) {
+    return this.service.reorderProcesses(user, styleId, dto.items);
+  }
+
+  @Post('styles/:styleId/processes/apply-template')
+  @ApiOperation({ summary: '给已有款式套用工序模板（跳过同名）' })
+  applyTemplate(
+    @CurrentUser() user: AuthUser,
+    @Param('styleId') styleId: string,
+    @Body() dto: ApplyProcessTemplateDto,
+  ) {
+    return this.service.applyTemplate(user, styleId, dto.templateId);
+  }
+
+  @Put('processes/:id')
   @ApiOperation({ summary: '修改工序名称 / 分组 / 排序' })
   update(
     @CurrentUser() user: AuthUser,
@@ -57,8 +102,18 @@ export class ProcessesController {
     return this.service.updateStyleProcess(user, id, dto);
   }
 
+  @Put('processes/:id/group')
+  @ApiOperation({ summary: '设置 / 取消工序分组（groupId 为空表示取消）' })
+  assignGroup(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: AssignProcessGroupDto,
+  ) {
+    return this.service.assignProcessGroup(user, id, dto.groupId ?? null);
+  }
+
   @Post('processes/:id/change-price')
-  @ApiOperation({ summary: '修改工价并同步重算该款工资与结算金额' })
+  @ApiOperation({ summary: '修改工价（只影响未结算工资；已结算金额不变）' })
   changePrice(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -88,7 +143,7 @@ export class ProcessesController {
     return this.service.createTemplate(user, dto);
   }
 
-  @Patch('process-templates/:id')
+  @Put('process-templates/:id')
   @ApiOperation({ summary: '修改工序模板' })
   updateTemplate(
     @CurrentUser() user: AuthUser,

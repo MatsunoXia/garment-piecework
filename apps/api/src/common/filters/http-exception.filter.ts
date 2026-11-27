@@ -30,16 +30,16 @@ const DATABASE_ERROR_MAPPING: Array<{
 }> = [
   {
     pattern: /This record is immutable/i,
-    code: 'DB_MIGRATION_REQUIRED',
+    code: 'SETTLEMENT_IMMUTABLE',
     message:
-      '当前数据库的不可变触发器阻止该操作。结算金额重算与结算修正需要先执行迁移 0001_settlement_recalculation.sql（迁移文件已提供，尚未执行）。',
+      '已结算记录不可修改或删除。本期不提供结算修正、重新开启和差额补发；如已线下发放，请在线下核对处理。',
     status: HttpStatus.CONFLICT,
   },
   {
     pattern: /Style processes can only be changed while the style is in production/i,
     code: 'STYLE_PROCESS_LOCKED',
     message:
-      '款式已完成或已结算，当前数据库触发器禁止修改工序及工价。需要执行迁移 0001_settlement_recalculation.sql 放开工价字段后重试。',
+      '当前数据库触发器禁止修改该工序字段。迁移 0002 执行后，完工款式仅允许改价/调整分组；已结算、已归档仍全部锁定。',
     status: HttpStatus.CONFLICT,
   },
   {

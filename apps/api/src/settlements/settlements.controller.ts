@@ -15,6 +15,7 @@ import type { AuthUser } from '../auth/interfaces/auth-user.interface.js';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import {
+  BatchCreateSettlementsDto,
   CreateSettlementDto,
   ListSettlementsQueryDto,
   UpdateSettlementDto,
@@ -44,6 +45,15 @@ export class SettlementsController {
     return this.service.createSettlement(user, dto);
   }
 
+  @Post('batch')
+  @ApiOperation({ summary: '批量结算（同一款式多员工，整批事务）' })
+  createBatch(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: BatchCreateSettlementsDto,
+  ) {
+    return this.service.createBatchSettlements(user, dto);
+  }
+
   @Get()
   @ApiOperation({ summary: '结算记录列表（分页、筛选）' })
   list(@CurrentUser() user: AuthUser, @Query() query: ListSettlementsQueryDto) {
@@ -51,13 +61,13 @@ export class SettlementsController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: '结算详情（工序明细、报工明细、修正记录）' })
+  @ApiOperation({ summary: '结算详情（工序明细、报工明细、历史调整记录）' })
   detail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.getSettlement(user, id);
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: '修正结算记录（保留审计信息）' })
+  @ApiOperation({ summary: '结算修正（本期不开放，固定返回 409 SETTLEMENT_ADJUST_DISABLED）' })
   update(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,

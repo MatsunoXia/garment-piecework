@@ -81,18 +81,24 @@ export function statusText(status: string): string {
   return STATUS_TEXT[status] ?? status;
 }
 
+/**
+ * 状态标签配色（PRD 6 状态标签语义）：
+ * 生产中 → 主色浅底；已完成/已结算/已通过/已处理/正常 → 绿；
+ * 待审核/未定价/待结算 → 橙；已驳回/已停用/已终止 → 红；已归档 → 灰。
+ */
 export function statusTone(status: string): string {
   switch (status) {
     case 'production':
+      return 'tag-blue';
+    case 'completed':
+    case 'settled':
     case 'approved':
     case 'active':
     case 'resolved':
       return 'tag-green';
-    case 'completed':
     case 'pending':
+    case 'unpriced':
       return 'tag-orange';
-    case 'settled':
-      return 'tag-blue';
     case 'rejected':
     case 'disabled':
     case 'terminated':

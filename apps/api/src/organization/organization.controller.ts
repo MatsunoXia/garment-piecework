@@ -3,7 +3,7 @@ import {
   Controller,
   Get,
   Param,
-  Patch,
+  Put,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -48,7 +48,7 @@ export class OrganizationController {
     return this.service.getCurrentCompany(user);
   }
 
-  @Patch('companies/current')
+  @Put('companies/current')
   @UseGuards(JwtAuthGuard)
   @Roles('admin')
   @ApiBearerAuth()
@@ -90,7 +90,7 @@ export class OrganizationController {
     return this.service.listAdminInvitations(user);
   }
 
-  @Patch('admin-invitations/:id')
+  @Put('admin-invitations/:id')
   @UseGuards(JwtAuthGuard)
   @Roles('admin')
   @ApiBearerAuth()

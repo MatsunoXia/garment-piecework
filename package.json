@@ -11,5 +11,8 @@
     "build:mp": "pnpm --filter miniprogram build:mp-weixin",
     "test": "pnpm --filter api test",
     "type-check": "pnpm --filter api exec tsc --noEmit && pnpm --filter miniprogram type-check && pnpm --filter admin build"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
   }
 }

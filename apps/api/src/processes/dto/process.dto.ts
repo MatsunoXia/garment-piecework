@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Length,
   Matches,
   MaxLength,
@@ -62,6 +63,64 @@ export class ChangePriceDto {
   @IsString()
   @MaxLength(200)
   reason?: string;
+}
+
+export class AssignProcessGroupDto {
+  @IsOptional()
+  @IsUUID('4')
+  groupId?: string | null;
+}
+
+export class BatchProcessItemDto {
+  @IsString()
+  @Length(1, 100)
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{1,9}(\.\d{1,3})?$/, {
+    message: '工序单价最多三位小数且不能为负数',
+  })
+  unitPrice?: string | null;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  sortOrder?: number;
+}
+
+export class BatchProcessTextDto {
+  @IsString()
+  @MaxLength(20000)
+  text!: string;
+}
+
+export class BatchCreateProcessesDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => BatchProcessItemDto)
+  items!: BatchProcessItemDto[];
+}
+
+export class ReorderProcessItemDto {
+  @IsUUID('4')
+  id!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  sortOrder!: number;
+}
+
+export class ReorderProcessesDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ReorderProcessItemDto)
+  items!: ReorderProcessItemDto[];
+}
+
+export class ApplyProcessTemplateDto {
+  @IsUUID('4')
+  templateId!: string;
 }
 
 export class TemplateItemDto {

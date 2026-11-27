@@ -1,7 +1,16 @@
+@use './tokens' as *;
+
+// =============================================================================
+// 全局样式：保留既有类名（card/btn/tag/field/input/textarea/picker-box/stat-box/
+// chip/overlay/sheet/bottom-nav/with-nav…），色值全部来自 token。
+// 新增通用类：page-head/page-title/page-sub/section-title/list-row/kv-row/
+// amount-text/search-bar/skeleton/empty-state/error-state/sticky-bar/form-actions/tag-*
+// =============================================================================
+
 page {
-  background: #f5f6fa;
-  color: #1f2533;
-  font-size: 28rpx;
+  background: $c-bg;
+  color: $c-text;
+  font-size: $font-body;
   font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
@@ -9,18 +18,65 @@ page {
   padding: 24rpx 24rpx 40rpx;
 }
 
+// ---------- 页头 ----------
+.page-head {
+  padding: 8rpx 4rpx 24rpx;
+}
+
+.page-title {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: $c-text;
+}
+
+.page-sub {
+  font-size: $font-sub;
+  color: $c-text-sub;
+  margin-top: 8rpx;
+  line-height: 1.5;
+}
+
+.section-title {
+  font-size: $font-body;
+  font-weight: 600;
+  color: $c-text;
+  margin: 24rpx 0 12rpx;
+}
+
+// ---------- 卡片 ----------
 .card {
-  background: #fff;
-  border-radius: 20rpx;
+  background: $c-card;
+  border-radius: $radius-card;
   padding: 28rpx;
   margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(16, 24, 40, 0.05);
+  box-shadow: $shadow-card;
 }
 
 .card-title {
-  font-size: 30rpx;
+  font-size: $font-body;
   font-weight: 600;
   margin-bottom: 16rpx;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid $c-border;
+  font-size: $font-body;
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.kv-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 14rpx 0;
+  font-size: $font-sub;
 }
 
 .row {
@@ -32,140 +88,313 @@ page {
   justify-content: space-between;
 }
 
+.right {
+  text-align: right;
+}
+
+// ---------- 文本 ----------
 .muted {
-  color: #6b7280;
-  font-size: 24rpx;
+  color: $c-text-sub;
+  font-size: $font-sub;
 }
 
 .small {
-  font-size: 24rpx;
+  font-size: $font-tag;
 }
 
-.amount {
+.amount,
+.amount-text {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
+.amount-text {
+  font-size: 36rpx;
+  color: $c-text;
+}
+
+.divider {
+  height: 1rpx;
+  background: $c-border;
+  margin: 18rpx 0;
+}
+
+// ---------- 按钮 ----------
 .btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 84rpx;
-  border-radius: 14rpx;
-  background: #eef2ff;
-  color: #3556d6;
-  font-size: 30rpx;
+  height: $height-btn;
+  border-radius: $radius-control;
+  background: $c-primary-soft;
+  color: $c-primary;
+  font-size: $font-body;
   font-weight: 500;
+  line-height: 1;
+  border: none;
+
+  &::after {
+    border: none;
+  }
 }
 
 .btn.primary {
-  background: #3556d6;
-  color: #fff;
+  height: $height-btn-primary;
+  background: $c-primary;
+  color: #ffffff;
+}
+
+.btn.primary:active {
+  background: $c-primary-press;
 }
 
 .btn.danger {
-  background: #fff5f5;
-  color: #c92a2a;
+  background: $c-danger-soft;
+  color: $c-danger;
 }
 
 .btn.ghost {
-  background: #f1f3f5;
-  color: #495057;
+  background: $c-card;
+  color: $c-text;
+  border: 1rpx solid $c-border;
 }
 
 .btn.sm {
-  height: 60rpx;
-  font-size: 24rpx;
-  padding: 0 20rpx;
-  border-radius: 10rpx;
+  height: 64rpx;
+  font-size: $font-tag;
+  padding: 0 24rpx;
+  border-radius: $radius-tag;
 }
 
-.btn.disabled {
-  opacity: 0.5;
+.btn.disabled,
+.btn[disabled] {
+  opacity: 0.45;
 }
 
+.form-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+
+  .btn {
+    flex: 1;
+  }
+}
+
+// ---------- 标签（12rpx 圆角，非胶囊） ----------
 .tag {
   display: inline-flex;
   align-items: center;
-  padding: 4rpx 14rpx;
-  border-radius: 999rpx;
-  font-size: 22rpx;
-  background: #f1f3f5;
-  color: #495057;
+  padding: 6rpx 16rpx;
+  border-radius: $radius-tag;
+  font-size: $font-tag;
+  background: $c-primary-soft;
+  color: $c-primary;
+  line-height: 1.3;
 }
 
-.tag.green { background: #ebfbee; color: #2b8a3e; }
-.tag.orange { background: #fff8e1; color: #b26a00; }
-.tag.blue { background: #eef2ff; color: #3556d6; }
-.tag.red { background: #fff5f5; color: #c92a2a; }
+.tag.green,
+.tag-success {
+  background: $c-success-soft;
+  color: $c-success;
+}
 
+.tag.orange,
+.tag-warning {
+  background: $c-warning-soft;
+  color: $c-warning;
+}
+
+.tag.blue,
+.tag-primary {
+  background: $c-primary-soft;
+  color: $c-primary;
+}
+
+.tag.red,
+.tag-danger {
+  background: $c-danger-soft;
+  color: $c-danger;
+}
+
+.tag-muted {
+  background: #f1f4f2;
+  color: $c-text-sub;
+}
+
+// ---------- 表单 ----------
 .field {
   margin-bottom: 24rpx;
 }
 
 .field-label {
-  font-size: 24rpx;
-  color: #6b7280;
+  font-size: $font-sub;
+  color: $c-text-sub;
   margin-bottom: 10rpx;
 }
 
-.input {
-  height: 84rpx;
-  background: #fafbfd;
-  border: 1rpx solid #e5e7eb;
-  border-radius: 12rpx;
-  padding: 0 20rpx;
-  font-size: 28rpx;
+.input,
+.picker-box {
+  height: $height-control;
+  background: $c-card;
+  border: 1rpx solid $c-border;
+  border-radius: $radius-control;
+  padding: 0 24rpx;
+  font-size: $font-body;
+  color: $c-text;
+  box-sizing: border-box;
+}
+
+.picker-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  .picker-value {
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .picker-arrow {
+    color: $c-text-sub;
+    font-size: $font-sub;
+    margin-left: 12rpx;
+  }
+}
+
+.picker-box.placeholder {
+  color: $c-text-sub;
 }
 
 .textarea {
   width: 100%;
   min-height: 160rpx;
-  background: #fafbfd;
-  border: 1rpx solid #e5e7eb;
-  border-radius: 12rpx;
-  padding: 16rpx 20rpx;
-  font-size: 28rpx;
+  background: $c-card;
+  border: 1rpx solid $c-border;
+  border-radius: $radius-control;
+  padding: 20rpx 24rpx;
+  font-size: $font-body;
+  color: $c-text;
   box-sizing: border-box;
 }
 
-.divider {
-  height: 1rpx;
-  background: #eef0f4;
-  margin: 18rpx 0;
+.search-bar {
+  display: flex;
+  align-items: center;
+  height: $height-control;
+  background: $c-card;
+  border: 1rpx solid $c-border;
+  border-radius: $radius-control;
+  padding: 0 24rpx;
+  margin-bottom: 20rpx;
+
+  .search-input {
+    flex: 1;
+    font-size: $font-body;
+    color: $c-text;
+  }
+
+  .search-clear {
+    color: $c-text-sub;
+    font-size: $font-tag;
+    padding-left: 16rpx;
+  }
 }
 
-.empty {
-  text-align: center;
-  color: #6b7280;
-  padding: 80rpx 0;
-  font-size: 26rpx;
-}
-
+// ---------- 提示 ----------
 .alert {
   padding: 20rpx 24rpx;
-  border-radius: 14rpx;
-  font-size: 24rpx;
+  border-radius: $radius-control;
+  font-size: $font-tag;
   line-height: 1.6;
   margin-bottom: 20rpx;
 }
 
-.alert.warn { background: #fff8e1; color: #7a4a00; }
-.alert.info { background: #eef2ff; color: #263f9e; }
-.alert.danger { background: #fff5f5; color: #8a1f1f; }
-
-.picker-box {
-  height: 84rpx;
-  background: #fafbfd;
-  border: 1rpx solid #e5e7eb;
-  border-radius: 12rpx;
-  padding: 0 20rpx;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 28rpx;
+.alert.warn {
+  background: $c-warning-soft;
+  color: $c-warning;
 }
 
+.alert.info {
+  background: $c-primary-soft;
+  color: $c-primary;
+}
+
+.alert.danger {
+  background: $c-danger-soft;
+  color: $c-danger;
+}
+
+// ---------- 状态位：骨架 / 空 / 失败 ----------
+.skeleton {
+  background: $c-skeleton;
+  border-radius: $radius-tag;
+  animation: skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+.skeleton-card {
+  background: $c-card;
+  border-radius: $radius-card;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  box-shadow: $shadow-card;
+}
+
+.skeleton-line {
+  height: 24rpx;
+  margin-bottom: 16rpx;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.skeleton-line.w60 {
+  width: 60%;
+}
+
+.skeleton-line.w40 {
+  width: 40%;
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.empty-state {
+  text-align: center;
+  color: $c-text-sub;
+  padding: 96rpx 32rpx;
+  font-size: $font-sub;
+  line-height: 1.6;
+}
+
+.error-state {
+  text-align: center;
+  padding: 72rpx 32rpx;
+
+  .error-text {
+    color: $c-danger;
+    font-size: $font-sub;
+    margin-bottom: 20rpx;
+    line-height: 1.6;
+  }
+
+  .btn {
+    display: inline-flex;
+    width: 240rpx;
+  }
+}
+
+// ---------- 统计 ----------
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -173,57 +402,141 @@ page {
 }
 
 .stat-box {
-  background: #fff;
-  border-radius: 18rpx;
+  background: $c-card;
+  border-radius: $radius-card;
   padding: 24rpx;
-  box-shadow: 0 2rpx 12rpx rgba(16, 24, 40, 0.05);
+  box-shadow: $shadow-card;
 }
 
-.stat-label { color: #6b7280; font-size: 24rpx; }
-.stat-value { font-size: 40rpx; font-weight: 700; margin-top: 8rpx; }
-
-.list-item {
-  padding: 24rpx 0;
-  border-bottom: 1rpx solid #eef0f4;
+.stat-label {
+  color: $c-text-sub;
+  font-size: $font-tag;
 }
 
-.list-item:last-child { border-bottom: none; }
+.stat-value {
+  font-size: 40rpx;
+  font-weight: 700;
+  margin-top: 8rpx;
+  font-variant-numeric: tabular-nums;
+}
 
+// ---------- 分段 tab ----------
+.tabs {
+  display: flex;
+  background: $c-card;
+  border-radius: $radius-control;
+  padding: 8rpx;
+  margin-bottom: 20rpx;
+}
+
+.tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  font-size: $font-tag;
+  color: $c-text-sub;
+  border-radius: $radius-tag;
+}
+
+.tab.active {
+  background: $c-primary-soft;
+  color: $c-primary;
+  font-weight: 600;
+}
+
+// ---------- 筹码 ----------
 .chip {
   display: inline-flex;
   align-items: center;
-  padding: 8rpx 18rpx;
-  border-radius: 999rpx;
-  background: #f4f6fb;
-  color: #3f4756;
-  font-size: 24rpx;
+  padding: 10rpx 20rpx;
+  border-radius: $radius-tag;
+  background: #f1f4f2;
+  color: $c-text-sub;
+  font-size: $font-tag;
   margin: 0 12rpx 12rpx 0;
 }
 
 .chip.active {
-  background: #3556d6;
-  color: #fff;
+  background: $c-primary-soft;
+  color: $c-primary;
+  font-weight: 600;
 }
 
 .chip.reported {
-  background: #f1f3f5;
-  color: #9aa1ae;
+  background: #f1f4f2;
+  color: #b3bdb8;
 }
 
+// ---------- 吸底操作条 ----------
+.sticky-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: $c-card;
+  border-top: 1rpx solid $c-border;
+  padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom));
+  z-index: 60;
+}
+
+// ---------- 底部导航 ----------
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  background: $c-card;
+  border-top: 1rpx solid $c-border;
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: $z-nav;
+}
+
+.bottom-nav .nav-item {
+  flex: 1;
+  text-align: center;
+  padding: 16rpx 0 12rpx;
+  font-size: $font-tag;
+  color: $c-text-sub;
+}
+
+.bottom-nav .nav-item.active {
+  color: $c-primary;
+  font-weight: 600;
+}
+
+.nav-dot {
+  font-size: 32rpx;
+  line-height: 1.2;
+  display: block;
+}
+
+.with-nav {
+  padding-bottom: 160rpx;
+}
+
+.safe-bottom {
+  padding-bottom: calc(30rpx + env(safe-area-inset-bottom));
+}
+
+// ---------- 兼容：旧内联弹窗（T03 之前的管理员页面仍在使用，后续批次统一替换） ----------
 .overlay {
   position: fixed;
-  inset: 0;
-  background: rgba(20, 26, 40, 0.5);
-  z-index: 90;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: $c-mask;
+  z-index: $z-mask;
   display: flex;
   align-items: flex-end;
 }
 
 .sheet {
   width: 100%;
-  background: #fff;
-  border-radius: 24rpx 24rpx 0 0;
-  padding: 30rpx 28rpx 40rpx;
+  background: $c-card;
+  border-radius: $radius-card $radius-card 0 0;
+  padding: 30rpx 28rpx calc(40rpx + env(safe-area-inset-bottom));
   max-height: 80vh;
   overflow-y: auto;
 }
@@ -234,41 +547,11 @@ page {
   margin-bottom: 20rpx;
 }
 
-.bottom-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  background: #fff;
-  border-top: 1rpx solid #e5e7eb;
-  padding-bottom: env(safe-area-inset-bottom);
-  z-index: 80;
+.list-item {
+  padding: 24rpx 0;
+  border-bottom: 1rpx solid $c-border;
 }
 
-.bottom-nav .nav-item {
-  flex: 1;
-  text-align: center;
-  padding: 16rpx 0 12rpx;
-  font-size: 22rpx;
-  color: #6b7280;
-}
-
-.bottom-nav .nav-item.active {
-  color: #3556d6;
-  font-weight: 600;
-}
-
-.nav-dot {
-  font-size: 34rpx;
-  line-height: 1.1;
-  display: block;
-}
-
-.with-nav {
-  padding-bottom: 140rpx;
-}
-
-.safe-bottom {
-  padding-bottom: calc(30rpx + env(safe-area-inset-bottom));
+.list-item:last-child {
+  border-bottom: none;
 }

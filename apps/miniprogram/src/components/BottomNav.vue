@@ -1,10 +1,15 @@
 <script setup lang="ts">
-const props = defineProps<{ active: 'home' | 'report' | 'reports' | 'wages' | 'profile' }>();
+/**
+ * 员工端底部导航：报工 / 记录 / 工资 / 我的（5 → 4 项，首页移出导航）。
+ * `active` 保留 `home` 联合类型，兼容尚未改造的旧页面。
+ */
+const props = defineProps<{
+  active: 'home' | 'report' | 'reports' | 'wages' | 'profile';
+}>();
 
 const items = [
-  { key: 'home', label: '首页', icon: '⌂', url: '/pages/employee/home' },
   { key: 'report', label: '报工', icon: '＋', url: '/pages/employee/report' },
-  { key: 'reports', label: '报工记录', icon: '☰', url: '/pages/employee/reports' },
+  { key: 'reports', label: '记录', icon: '☰', url: '/pages/employee/reports' },
   { key: 'wages', label: '工资', icon: '¥', url: '/pages/employee/wages' },
   { key: 'profile', label: '我的', icon: '☺', url: '/pages/employee/profile' },
 ] as const;

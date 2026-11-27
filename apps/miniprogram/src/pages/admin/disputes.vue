@@ -12,13 +12,15 @@ const rows = ref<DisputeRow[]>([]);
 const page = ref(1);
 const total = ref(0);
 const loading = ref(false);
+const loadError = ref('');
+const submitting = ref(false);
 
 async function load(reset = false): Promise<void> {
   if (reset) {
     page.value = 1;
-    rows.value = [];
   }
   loading.value = true;
+  loadError.value = '';
   try {
     const result = await api.adminDisputes({
       page: page.value,
@@ -28,7 +30,9 @@ async function load(reset = false): Promise<void> {
     rows.value = reset ? result.items : [...rows.value, ...result.items];
     total.value = result.total;
   } catch (error) {
+    loadError.value = error instanceof Error ? error.message : '加载争议失败';
     toastError(error);
+    if (reset) rows.value = [];
   } finally {
     loading.value = false;
   }
@@ -50,7 +54,12 @@ function loadMore(): void {
   void load();
 }
 
-async function resolve(row: DisputeRow, result: 'confirm_original' | 'confirm_challenger' | 'reject_original_report'): Promise<void> {
+/** 三种处理结果都需二次确认：确认原员工 / 转给质疑员工 / 驳回原报工 */
+async function resolve(
+  row: DisputeRow,
+  result: 'confirm_original' | 'confirm_challenger' | 'reject_original_report',
+): Promise<void> {
+  if (submitting.value) return;
   let reason: string | undefined;
 
   if (result === 'reject_original_report') {
@@ -60,21 +69,26 @@ async function resolve(row: DisputeRow, result: 'confirm_original' | 'confirm_ch
       toast('请填写至少 2 个字的原因');
       return;
     }
+    const text = `确认驳回「${row.originalEmployee.name}」的原报工？驳回后该报工不计入工资，且不可恢复。`;
+    if (!(await confirm(text, '确认驳回'))) return;
     reason = input.trim();
   } else {
     const text =
       result === 'confirm_challenger'
-        ? `确认实际完成人是「${row.challenger.name}」，把报工转给该员工？`
-        : `确认原员工「${row.originalEmployee.name}」就是实际完成人？`;
-    if (!(await confirm(text))) return;
+        ? `确认实际完成人是「${row.challenger.name}」，把报工转给该员工？原员工「${row.originalEmployee.name}」的该条报工将失效。`
+        : `确认原员工「${row.originalEmployee.name}」就是实际完成人？质疑方「${row.challenger.name}」的质疑将关闭。`;
+    if (!(await confirm(text, result === 'confirm_challenger' ? '确认转给质疑员工' : '确认原员工'))) return;
   }
 
+  submitting.value = true;
   try {
     const response = await api.resolveDispute(row.id, result, reason);
     toast(response.message);
     await load(true);
   } catch (error) {
     toastError(error);
+  } finally {
+    submitting.value = false;
   }
 }
 </script>
@@ -92,8 +106,20 @@ async function resolve(row: DisputeRow, result: 'confirm_original' | 'confirm_ch
       只有三种处理结果：确认原员工、转给质疑员工、驳回原报工。只有确认两人都不是实际完成人时，才驳回原报工。
     </view>
 
-    <view v-if="loading && rows.length === 0" class="empty">加载中…</view>
-    <view v-else-if="rows.length === 0" class="empty">暂无争议</view>
+    <!-- 骨架 -->
+    <view v-if="loading && rows.length === 0">
+      <view v-for="index in 3" :key="index" class="skeleton-card">
+        <view class="skeleton skeleton-line w60"></view>
+        <view class="skeleton skeleton-line w40"></view>
+      </view>
+    </view>
+    <!-- 失败 -->
+    <view v-else-if="loadError && rows.length === 0" class="error-state">
+      <view class="error-text">{{ loadError }}</view>
+      <button class="btn ghost sm" @click="load(true)">重试</button>
+    </view>
+    <!-- 空 -->
+    <view v-else-if="rows.length === 0" class="empty-state">当前筛选暂无争议</view>
 
     <view v-for="row in rows" :key="row.id" class="card">
       <view class="row between">
@@ -121,9 +147,9 @@ async function resolve(row: DisputeRow, result: 'confirm_original' | 'confirm_ch
       <view class="muted small" style="margin-top: 8rpx">发起于 {{ formatDateTime(row.createdAt) }}</view>
 
       <view v-if="row.status === 'pending'" class="actions">
-        <button class="btn ghost sm" @click="resolve(row, 'confirm_original')">确认原员工</button>
-        <button class="btn primary sm" @click="resolve(row, 'confirm_challenger')">转给质疑员工</button>
-        <button class="btn danger sm" @click="resolve(row, 'reject_original_report')">驳回原报工</button>
+        <button class="btn ghost sm" :disabled="submitting" @click="resolve(row, 'confirm_original')">确认原员工</button>
+        <button class="btn primary sm" :disabled="submitting" @click="resolve(row, 'confirm_challenger')">转给质疑员工</button>
+        <button class="btn danger sm" :disabled="submitting" @click="resolve(row, 'reject_original_report')">驳回原报工</button>
       </view>
     </view>
 
@@ -133,17 +159,62 @@ async function resolve(row: DisputeRow, result: 'confirm_original' | 'confirm_ch
   </view>
 </template>
 
-<style scoped>
-.tabs { display: flex; background: #fff; border-radius: 16rpx; padding: 8rpx; margin-bottom: 20rpx; }
-.tab { flex: 1; text-align: center; padding: 14rpx 0; font-size: 24rpx; color: #6b7280; border-radius: 12rpx; }
-.tab.active { background: #eef2ff; color: #3556d6; font-weight: 600; }
-.style-name { font-size: 30rpx; font-weight: 700; }
-.people { display: flex; align-items: center; background: #f7f8fc; border-radius: 14rpx; padding: 18rpx; margin: 16rpx 0; }
-.person { flex: 1; text-align: center; }
-.person-name { font-size: 28rpx; font-weight: 600; margin-top: 4rpx; }
-.vs { color: #9aa1ae; font-size: 22rpx; }
-.result { color: #3556d6; font-size: 26rpx; margin-top: 8rpx; }
-.actions { display: flex; gap: 12rpx; margin-top: 20rpx; flex-wrap: wrap; }
-.actions .btn { flex: 1; min-width: 180rpx; }
-.more { text-align: center; color: #3556d6; font-size: 26rpx; padding: 20rpx 0; }
+<style scoped lang="scss">
+@use '../../styles/tokens' as *;
+
+.style-name {
+  font-size: $font-body;
+  font-weight: 700;
+}
+
+.people {
+  display: flex;
+  align-items: center;
+  background: $c-bg;
+  border-radius: $radius-control;
+  padding: 18rpx;
+  margin: 16rpx 0;
+}
+
+.person {
+  flex: 1;
+  text-align: center;
+  min-width: 0;
+}
+
+.person-name {
+  font-size: $font-sub;
+  font-weight: 600;
+  margin-top: 4rpx;
+}
+
+.vs {
+  color: $c-text-sub;
+  font-size: 22rpx;
+}
+
+.result {
+  color: $c-primary;
+  font-size: $font-sub;
+  margin-top: 8rpx;
+}
+
+.actions {
+  display: flex;
+  gap: 12rpx;
+  margin-top: 20rpx;
+  flex-wrap: wrap;
+
+  .btn {
+    flex: 1;
+    min-width: 180rpx;
+  }
+}
+
+.more {
+  text-align: center;
+  color: $c-primary;
+  font-size: $font-sub;
+  padding: 20rpx 0;
+}
 </style>

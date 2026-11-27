@@ -99,13 +99,13 @@ function back(): void {
       </view>
       <view class="field">
         <view class="field-label">管理员邀请口令</view>
-        <textarea v-model="invitationToken" class="textarea" placeholder="粘贴管理员提供的邀请口令" />
+        <textarea v-model="invitationToken" class="textarea" placeholder="粘贴管理员提供的邀请口令" :adjust-position="true" cursor-spacing="20" />
       </view>
       <view class="field">
         <view class="field-label">你的姓名</view>
-        <input v-model="invitationName" class="input" maxlength="50" placeholder="管理员姓名" />
+        <input v-model="invitationName" class="input" maxlength="50" placeholder="管理员姓名" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
       </view>
-      <button class="btn primary" :disabled="loading" @click="acceptInvitation">加入公司</button>
+      <button class="btn primary" :disabled="loading" @click="acceptInvitation">{{ loading ? '提交中…' : '加入公司' }}</button>
     </view>
 
     <view v-else class="card">
@@ -115,9 +115,9 @@ function back(): void {
       </view>
       <view class="field">
         <view class="field-label">重新绑定口令</view>
-        <textarea v-model="rebindToken" class="textarea" placeholder="粘贴管理员生成的口令" />
+        <textarea v-model="rebindToken" class="textarea" placeholder="粘贴管理员生成的口令" :adjust-position="true" cursor-spacing="20" />
       </view>
-      <button class="btn primary" :disabled="loading" @click="rebind">绑定到当前微信</button>
+      <button class="btn primary" :disabled="loading" @click="rebind">{{ loading ? '提交中…' : '绑定到当前微信' }}</button>
     </view>
 
     <view class="tip">
@@ -126,10 +126,21 @@ function back(): void {
   </view>
 </template>
 
-<style scoped>
-.back { color: #6b7280; font-size: 25rpx; margin-bottom: 22rpx; }
-.tabs { display: flex; background: #fff; border-radius: 16rpx; padding: 8rpx; margin-bottom: 20rpx; }
-.tab { flex: 1; text-align: center; padding: 16rpx 0; font-size: 26rpx; color: #6b7280; border-radius: 12rpx; }
-.tab.active { background: #eef2ff; color: #3556d6; font-weight: 600; }
-.tip { margin-top: 36rpx; color: #9aa1ae; font-size: 23rpx; line-height: 1.6; text-align: center; }
+<style scoped lang="scss">
+@use '../../styles/tokens' as *;
+
+// 复用全局 .tabs/.tab/.card/.field/.input/.textarea/.btn/.alert，仅保留页面专属样式
+.back {
+  color: $c-text-sub;
+  font-size: $font-sub;
+  margin-bottom: 22rpx;
+}
+
+.tip {
+  margin-top: 36rpx;
+  color: $c-text-sub;
+  font-size: $font-tag;
+  line-height: 1.6;
+  text-align: center;
+}
 </style>

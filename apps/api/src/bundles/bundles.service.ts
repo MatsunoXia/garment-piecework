@@ -9,6 +9,8 @@ import { OperationLogService } from '../common/logging/operation-log.service.js'
 import { newId } from '../common/utils/token.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SchemaCapabilitiesService } from '../prisma/schema-capabilities.service.js';
+import { parseBundleText } from './bundle-text.parser.js';
 import {
   BatchCreateBundlesDto,
   CreateBundleDto,
@@ -41,10 +43,11 @@ export class BundlesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: AccessService,
+    private readonly capabilities: SchemaCapabilitiesService,
     private readonly operationLog: OperationLogService,
   ) {}
 
-  /** 在款式行锁内计算最小可用正整数捆号 */
+  /** 读取/推进捆号计数器；迁移 0003 前退回 max+1（已知限制：删除最大号后会复用） */
   private async allocateBundleNumbers(
     tx: Prisma.TransactionClient,
     companyId: string,
@@ -55,25 +58,80 @@ export class BundlesService {
       Prisma.sql`SELECT id FROM styles WHERE company_id = ${companyId}::uuid AND id = ${styleId}::uuid FOR UPDATE`,
     );
 
-    const existing = await tx.bundles.findMany({
-      where: { company_id: companyId, style_id: styleId },
-      select: { bundle_no: true },
-      orderBy: { bundle_no: 'asc' },
-    });
+    const capabilities = await this.capabilities.get();
 
-    const used = new Set(existing.map((row) => row.bundle_no));
-    const numbers: number[] = [];
-    let candidate = 1;
+    if (capabilities.bundleNumberCounter) {
+      const maxRows = await tx.$queryRaw<Array<{ max_no: number | null }>>(
+        Prisma.sql`
+          SELECT MAX(bundle_no)::int AS max_no
+          FROM bundles
+          WHERE company_id = ${companyId}::uuid AND style_id = ${styleId}::uuid
+        `,
+      );
 
-    while (numbers.length < count) {
-      if (!used.has(candidate)) {
-        numbers.push(candidate);
-        used.add(candidate);
-      }
-      candidate += 1;
+      await tx.$executeRaw(Prisma.sql`
+        INSERT INTO bundle_number_counters (company_id, style_id, last_no, updated_at)
+        VALUES (${companyId}::uuid, ${styleId}::uuid, ${maxRows[0]?.max_no ?? 0}, now())
+        ON CONFLICT (company_id, style_id) DO NOTHING
+      `);
+
+      const rows = await tx.$queryRaw<Array<{ last_no: number }>>(
+        Prisma.sql`
+          SELECT last_no
+          FROM bundle_number_counters
+          WHERE company_id = ${companyId}::uuid AND style_id = ${styleId}::uuid
+          FOR UPDATE
+        `,
+      );
+
+      const base = Math.max(
+        rows[0]?.last_no ?? 0,
+        maxRows[0]?.max_no ?? 0,
+      );
+
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE bundle_number_counters
+        SET last_no = ${base + count}, updated_at = now()
+        WHERE company_id = ${companyId}::uuid AND style_id = ${styleId}::uuid
+      `);
+
+      return Array.from({ length: count }, (_, index) => base + index + 1);
     }
 
-    return numbers;
+    const max = await tx.bundles.aggregate({
+      where: { company_id: companyId, style_id: styleId },
+      _max: { bundle_no: true },
+    });
+    const base = max._max.bundle_no ?? 0;
+
+    return Array.from({ length: count }, (_, index) => base + index + 1);
+  }
+
+  /** 仅预览下一次可能的编号，不写库 */
+  async peekNextBundleNumbers(
+    companyId: string,
+    styleId: string,
+    count: number,
+  ): Promise<number[]> {
+    const capabilities = await this.capabilities.get();
+    const max = await this.prisma.bundles.aggregate({
+      where: { company_id: companyId, style_id: styleId },
+      _max: { bundle_no: true },
+    });
+    let base = max._max.bundle_no ?? 0;
+
+    if (capabilities.bundleNumberCounter) {
+      const rows = await this.prisma.$queryRaw<Array<{ last_no: number }>>(
+        Prisma.sql`
+          SELECT last_no FROM bundle_number_counters
+          WHERE company_id = ${companyId}::uuid AND style_id = ${styleId}::uuid
+          LIMIT 1
+        `,
+      );
+      base = Math.max(base, rows[0]?.last_no ?? 0);
+    }
+
+    return Array.from({ length: count }, (_, index) => base + index + 1);
   }
 
   async createBundle(user: AuthUser, styleId: string, dto: CreateBundleDto) {
@@ -178,6 +236,126 @@ export class BundlesService {
     });
 
     return { count: created.length, bundleNos: created };
+  }
+
+  async previewTextBundles(
+    user: AuthUser,
+    styleId: string,
+    text: string,
+  ) {
+    const admin = await this.access.requireAdmin(user);
+    const style = await this.access.getStyleOrThrow(admin.companyId, styleId);
+
+    const parsed = parseBundleText(text);
+    const limited = parsed.items.slice(0, 2000);
+    const numbers = await this.peekNextBundleNumbers(
+      admin.companyId,
+      style.id,
+      limited.length,
+    );
+
+    return {
+      style: { id: style.id, name: style.name, status: style.status },
+      items: limited.map((item, index) => ({
+        lineNo: item.lineNo,
+        size: item.size,
+        quantity: item.quantity,
+        proposedBundleNo: numbers[index],
+      })),
+      errors: parsed.errors,
+      totalBundles: limited.length,
+      totalPieces: limited.reduce((sum, item) => sum + item.quantity, 0),
+      canSave: parsed.errors.length === 0 && limited.length > 0,
+      notice: '预览编号为当前快照，保存时会在款式行锁内重新分配，实际编号以保存结果为准。',
+    };
+  }
+
+  /** 捆号 × 工序报工状态总览 */
+  async listBundleStatus(user: AuthUser, styleId: string) {
+    const admin = await this.access.requireAdmin(user);
+    const style = await this.access.getStyleOrThrow(admin.companyId, styleId);
+
+    const [processes, bundles, reports] = await this.prisma.$transaction([
+      this.prisma.style_processes.findMany({
+        where: { company_id: admin.companyId, style_id: style.id },
+        select: { id: true, name: true, unit_price: true, sort_order: true },
+        orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
+      }),
+      this.prisma.bundles.findMany({
+        where: { company_id: admin.companyId, style_id: style.id },
+        select: {
+          id: true,
+          bundle_no: true,
+          size: true,
+          quantity: true,
+          remark: true,
+          has_reported: true,
+        },
+        orderBy: { bundle_no: 'asc' },
+      }),
+      this.prisma.reports.findMany({
+        where: {
+          company_id: admin.companyId,
+          style_id: style.id,
+          status: { in: ['pending', 'approved'] },
+        },
+        select: {
+          id: true,
+          bundle_id: true,
+          style_process_id: true,
+          status: true,
+          employees: { select: { name: true } },
+        },
+      }),
+    ]);
+
+    const reportMap = new Map<
+      string,
+      Map<string, { reportId: string; employeeName: string; status: string }>
+    >();
+
+    for (const report of reports) {
+      const byProcess = reportMap.get(report.bundle_id) ?? new Map();
+      byProcess.set(report.style_process_id, {
+        reportId: report.id,
+        employeeName: report.employees.name,
+        status: report.status,
+      });
+      reportMap.set(report.bundle_id, byProcess);
+    }
+
+    return {
+      style: { id: style.id, name: style.name, status: style.status },
+      processes: processes.map((process) => ({
+        id: process.id,
+        name: process.name,
+        unitPrice: process.unit_price
+          ? process.unit_price.toFixed(3)
+          : null,
+        priced: process.unit_price !== null,
+      })),
+      bundles: bundles.map((bundle) => {
+        const byProcess = reportMap.get(bundle.id) ?? new Map();
+        return {
+          id: bundle.id,
+          bundleNo: bundle.bundle_no,
+          size: bundle.size,
+          quantity: bundle.quantity,
+          remark: bundle.remark,
+          hasReported: bundle.has_reported,
+          reports: processes.map((process) => {
+            const report = byProcess.get(process.id);
+            return {
+              styleProcessId: process.id,
+              processName: process.name,
+              status: report?.status ?? null,
+              employeeName: report?.employeeName ?? null,
+              reportId: report?.reportId ?? null,
+            };
+          }),
+        };
+      }),
+    };
   }
 
   async listBundles(
@@ -307,7 +485,10 @@ export class BundlesService {
       process: {
         id: process.id,
         name: process.name,
-        unitPrice: process.unit_price.toFixed(3),
+        unitPrice: process.unit_price
+          ? process.unit_price.toFixed(3)
+          : null,
+        priced: process.unit_price !== null,
       },
       items: bundles.map((bundle) => {
         const active = activeMap.get(bundle.id);
@@ -683,28 +864,80 @@ export class BundlesService {
         where: { company_id: admin.companyId, style_id: style.id },
         select: { bundle_no: true },
       });
-      const used = new Set(existing.map((row) => row.bundle_no));
-      for (const number of providedNumbers) used.add(number);
+      const existingNumbers = new Set(existing.map((row) => row.bundle_no));
+      const maxExisting = existing.reduce(
+        (max, row) => Math.max(max, row.bundle_no),
+        0,
+      );
 
-      let candidate = 1;
-      const nextAvailable = () => {
-        while (used.has(candidate)) candidate += 1;
-        const value = candidate;
-        used.add(value);
-        return value;
-      };
+      const capabilities = await this.capabilities.get();
+      let base = maxExisting;
 
-      const data = rows.map((row) => ({
-        id: newId(),
-        company_id: admin.companyId,
-        style_id: style.id,
-        bundle_no: row.bundleNo ?? nextAvailable(),
-        size: row.size?.trim() || null,
-        quantity: row.quantity,
-        remark: row.remark?.trim() || null,
-      }));
+      if (capabilities.bundleNumberCounter) {
+        const counterRows = await tx.$queryRaw<Array<{ last_no: number }>>(
+          Prisma.sql`
+            INSERT INTO bundle_number_counters (company_id, style_id, last_no, updated_at)
+            VALUES (${admin.companyId}::uuid, ${style.id}::uuid, ${maxExisting}, now())
+            ON CONFLICT (company_id, style_id)
+            DO UPDATE SET updated_at = now()
+            RETURNING last_no
+          `,
+        );
+        base = Math.max(base, counterRows[0]?.last_no ?? 0);
+      }
+
+      const reused = providedNumbers.filter((number) => number <= base);
+      if (reused.length > 0) {
+        throw BusinessException.conflict(
+          'BUNDLE_NUMBER_REUSED',
+          `以下捆号属于已使用过的历史编号，不能再次使用：${reused.join('、')}`,
+        );
+      }
+
+      let next = Math.max(base, ...providedNumbers, 0);
+
+      const data = rows.map((row) => {
+        if (row.bundleNo) {
+          next = Math.max(next, row.bundleNo);
+          return {
+            id: newId(),
+            company_id: admin.companyId,
+            style_id: style.id,
+            bundle_no: row.bundleNo,
+            size: row.size?.trim() || null,
+            quantity: row.quantity,
+            remark: row.remark?.trim() || null,
+          };
+        }
+
+        next += 1;
+        return {
+          id: newId(),
+          company_id: admin.companyId,
+          style_id: style.id,
+          bundle_no: next,
+          size: row.size?.trim() || null,
+          quantity: row.quantity,
+          remark: row.remark?.trim() || null,
+        };
+      });
+
+      if (data.some((item) => existingNumbers.has(item.bundle_no))) {
+        throw BusinessException.conflict(
+          'BUNDLE_NUMBER_CONFLICT',
+          '导入数据中包含已存在的捆号',
+        );
+      }
 
       await tx.bundles.createMany({ data });
+
+      if (capabilities.bundleNumberCounter) {
+        await tx.$executeRaw(Prisma.sql`
+          UPDATE bundle_number_counters
+          SET last_no = ${next}, updated_at = now()
+          WHERE company_id = ${admin.companyId}::uuid AND style_id = ${style.id}::uuid
+        `);
+      }
 
       await this.operationLog.record(
         {
@@ -718,6 +951,7 @@ export class BundlesService {
           detail: {
             count: data.length,
             totalQuantity: data.reduce((sum, item) => sum + item.quantity, 0),
+            bundleNos: data.map((item) => item.bundle_no),
           },
         },
         tx,

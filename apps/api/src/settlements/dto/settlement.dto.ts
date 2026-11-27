@@ -1,5 +1,8 @@
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsIn,
   IsOptional,
   IsString,
@@ -16,6 +19,25 @@ export class CreateSettlementDto {
 
   @IsUUID('4')
   styleId!: string;
+
+  @IsIn(['cash', 'wechat_transfer', 'other'])
+  paymentMethod!: 'cash' | 'wechat_transfer' | 'other';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  remark?: string;
+}
+
+export class BatchCreateSettlementsDto {
+  @IsUUID('4')
+  styleId!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @IsUUID('4', { each: true })
+  employeeIds!: string[];
 
   @IsIn(['cash', 'wechat_transfer', 'other'])
   paymentMethod!: 'cash' | 'wechat_transfer' | 'other';

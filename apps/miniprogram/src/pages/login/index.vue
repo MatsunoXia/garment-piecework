@@ -352,7 +352,7 @@ function back(): void {
   <view class="entry-page">
     <view class="hero">
       <view class="logo">计</view>
-      <view class="hero-title">服装厂计件工资</view>
+      <view class="hero-title">服装厂计件小程序</view>
       <view class="hero-sub">报工、审核、工资与结算，一个入口搞定</view>
     </view>
 
@@ -391,7 +391,7 @@ function back(): void {
       <view v-if="showDev" class="dev-box">
         <view class="field">
           <view class="field-label">模拟微信 OpenID</view>
-          <input v-model="devOpenid" class="input" placeholder="dev_boss_001" />
+          <input v-model="devOpenid" class="input" placeholder="dev_boss_001" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
         </view>
         <button class="btn ghost" :disabled="loading" @click="devEnter">使用该身份继续</button>
         <view class="muted small" style="margin-top: 12rpx">
@@ -414,15 +414,15 @@ function back(): void {
       <view class="card">
         <view class="field">
           <view class="field-label">公司名称</view>
-          <input v-model="bossForm.companyName" class="input" maxlength="100" placeholder="例如 鹏城服装厂" />
+          <input v-model="bossForm.companyName" class="input" maxlength="100" placeholder="例如 鹏城服装厂" confirm-type="next" :adjust-position="true" cursor-spacing="20" />
         </view>
         <view class="field">
           <view class="field-label">你的姓名（管理员姓名）</view>
-          <input v-model="bossForm.adminName" class="input" maxlength="50" placeholder="例如 张厂长" />
+          <input v-model="bossForm.adminName" class="input" maxlength="50" placeholder="例如 张厂长" confirm-type="next" :adjust-position="true" cursor-spacing="20" />
         </view>
         <view class="field" style="margin-bottom: 0">
           <view class="field-label">Web 管理密码（可选，至少 8 位）</view>
-          <input v-model="bossForm.webPassword" class="input" password placeholder="用于电脑浏览器登录管理后台" />
+          <input v-model="bossForm.webPassword" class="input" password placeholder="用于电脑浏览器登录管理后台" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
           <view class="muted small" style="margin-top: 8rpx">
             设置后可在电脑上访问 Web 后台；以后也能在管理首页重置。
           </view>
@@ -448,11 +448,11 @@ function back(): void {
       <view class="card">
         <view class="field">
           <view class="field-label">你的姓名</view>
-          <input v-model="employeeForm.name" class="input" maxlength="50" placeholder="用于工资统计，请填真实姓名" />
+          <input v-model="employeeForm.name" class="input" maxlength="50" placeholder="用于工资统计，请填真实姓名" confirm-type="next" :adjust-position="true" cursor-spacing="20" />
         </view>
         <view class="field" style="margin-bottom: 0">
           <view class="field-label">公司NO</view>
-          <input v-model="employeeForm.inviteCode" class="input" maxlength="32" placeholder="例如 K7M2Q9XP" />
+          <input v-model="employeeForm.inviteCode" class="input" maxlength="32" placeholder="例如 K7M2Q9XP" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
           <view class="muted small" style="margin-top: 8rpx">
             由老板创建公司后生成，员工加入专用；不是 C 开头的公司编号。
           </view>
@@ -520,75 +520,247 @@ function back(): void {
   </view>
 </template>
 
-<style scoped>
-.entry-page { min-height: 100vh; background: #f5f6fa; padding-bottom: 60rpx; }
-.hero {
-  background: linear-gradient(160deg, #3556d6 0%, #4d6ee8 70%, #6d8bf0 100%);
-  padding: 120rpx 44rpx 86rpx;
-  color: #fff;
-  border-radius: 0 0 44rpx 44rpx;
+<style scoped lang="scss">
+@use '../../styles/tokens' as *;
+
+.entry-page {
+  min-height: 100vh;
+  background: $c-bg;
+  padding-bottom: 60rpx;
 }
+
+.hero {
+  background: $c-primary;
+  padding: 120rpx 44rpx 86rpx;
+  color: #ffffff;
+  border-radius: 0 0 $radius-card $radius-card;
+}
+
 .logo {
-  width: 92rpx; height: 92rpx; border-radius: 24rpx; background: rgba(255, 255, 255, 0.18);
-  display: flex; align-items: center; justify-content: center; font-size: 44rpx; font-weight: 700;
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: $radius-control;
+  background: rgba(255, 255, 255, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44rpx;
+  font-weight: 700;
   margin-bottom: 24rpx;
 }
-.hero-title { font-size: 44rpx; font-weight: 700; }
-.hero-sub { font-size: 24rpx; opacity: 0.85; margin-top: 8rpx; }
-.body { padding: 30rpx 32rpx; }
-.boot { padding: 160rpx 0; display: flex; flex-direction: column; align-items: center; gap: 20rpx; }
+
+.hero-title {
+  font-size: 44rpx;
+  font-weight: 700;
+}
+
+.hero-sub {
+  font-size: $font-sub;
+  opacity: 0.85;
+  margin-top: 8rpx;
+}
+
+.body {
+  padding: 30rpx 32rpx;
+}
+
+.boot {
+  padding: 160rpx 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20rpx;
+}
+
 .boot-spinner {
-  width: 52rpx; height: 52rpx; border-radius: 50%;
-  border: 5rpx solid #dfe5f5; border-top-color: #3556d6;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 50%;
+  border: 5rpx solid $c-primary-soft;
+  border-top-color: $c-primary;
   animation: spin 0.9s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
 
-.section-title { font-size: 32rpx; font-weight: 600; margin: 6rpx 0 22rpx; }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.section-title {
+  font-size: $font-body;
+  font-weight: 600;
+  margin: 6rpx 0 22rpx;
+  color: $c-text;
+}
 
 .role-card {
-  display: flex; align-items: center; gap: 22rpx; background: #fff;
-  border-radius: 20rpx; padding: 30rpx 26rpx; margin-bottom: 18rpx;
-  box-shadow: 0 4rpx 18rpx rgba(16, 24, 40, 0.06);
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  background: $c-card;
+  border-radius: $radius-card;
+  padding: 30rpx 26rpx;
+  margin-bottom: 20rpx;
+  box-shadow: $shadow-card;
 }
-.role-card:active { transform: scale(0.99); }
+
+.role-card:active {
+  transform: scale(0.99);
+}
+
 .role-icon {
-  width: 84rpx; height: 84rpx; border-radius: 20rpx; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 34rpx; font-weight: 700;
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: $radius-control;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34rpx;
+  font-weight: 700;
 }
-.boss .role-icon { background: #eef2ff; color: #3556d6; }
-.employee .role-icon { background: #ebfbee; color: #2b8a3e; }
-.role-text { flex: 1; }
-.role-name { font-size: 32rpx; font-weight: 600; }
-.role-desc { font-size: 23rpx; color: #6b7280; margin-top: 6rpx; line-height: 1.5; }
-.role-arrow { color: #b6bcc8; font-size: 44rpx; }
 
-.links { display: flex; justify-content: space-between; padding: 18rpx 4rpx 0; }
-.link { color: #3556d6; font-size: 25rpx; }
+.boss .role-icon {
+  background: $c-primary-soft;
+  color: $c-primary;
+}
 
-.dev-box { margin-top: 22rpx; background: #fff; border-radius: 18rpx; padding: 24rpx; }
-.reset-link { margin-top: 20rpx; text-align: center; color: #9aa1ae; font-size: 23rpx; }
+.employee .role-icon {
+  background: $c-success-soft;
+  color: $c-success;
+}
 
-.tip { margin-top: 40rpx; color: #9aa1ae; font-size: 23rpx; line-height: 1.6; text-align: center; }
+.role-text {
+  flex: 1;
+  min-width: 0;
+}
 
-.back { color: #6b7280; font-size: 25rpx; margin-bottom: 26rpx; }
-.form-title { font-size: 40rpx; font-weight: 700; }
-.form-sub { color: #6b7280; font-size: 24rpx; margin: 8rpx 0 26rpx; }
+.role-name {
+  font-size: 32rpx;
+  font-weight: 600;
+}
+
+.role-desc {
+  font-size: $font-sub;
+  color: $c-text-sub;
+  margin-top: 6rpx;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.role-arrow {
+  color: $c-text-sub;
+  font-size: 40rpx;
+}
+
+.links {
+  display: flex;
+  justify-content: space-between;
+  gap: 16rpx;
+  flex-wrap: wrap;
+  padding: 18rpx 4rpx 0;
+}
+
+.links .link {
+  min-width: 0;
+}
+
+.link {
+  color: $c-primary;
+  font-size: $font-sub;
+}
+
+.dev-box {
+  margin-top: 22rpx;
+  background: $c-card;
+  border-radius: $radius-card;
+  padding: 24rpx;
+  box-shadow: $shadow-card;
+}
+
+.reset-link {
+  margin-top: 20rpx;
+  text-align: center;
+  color: $c-text-sub;
+  font-size: $font-tag;
+}
+
+.tip {
+  margin-top: 40rpx;
+  color: $c-text-sub;
+  font-size: $font-tag;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.back {
+  color: $c-text-sub;
+  font-size: $font-sub;
+  margin-bottom: 26rpx;
+}
+
+.form-title {
+  font-size: 40rpx;
+  font-weight: 700;
+}
+
+.form-sub {
+  color: $c-text-sub;
+  font-size: $font-sub;
+  margin: 8rpx 0 26rpx;
+}
 
 .identity {
-  background: #fff; border-radius: 18rpx; padding: 28rpx; margin-bottom: 16rpx;
-  display: flex; justify-content: space-between; align-items: center;
+  background: $c-card;
+  border-radius: $radius-card;
+  padding: 28rpx;
+  margin-bottom: 20rpx;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: $shadow-card;
 }
-.identity-name { font-size: 30rpx; font-weight: 600; margin-bottom: 4rpx; }
+
+.identity-name {
+  font-size: $font-body;
+  font-weight: 600;
+  margin-bottom: 4rpx;
+}
 
 .success-icon {
-  width: 108rpx; height: 108rpx; border-radius: 50%; background: #ebfbee; color: #2b8a3e;
-  font-size: 52rpx; display: flex; align-items: center; justify-content: center;
+  width: 108rpx;
+  height: 108rpx;
+  border-radius: $radius-card;
+  background: $c-success-soft;
+  color: $c-success;
+  font-size: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin: 20rpx auto 24rpx;
 }
-.result-row { display: flex; justify-content: space-between; align-items: center; padding: 8rpx 0; }
-.result-value { font-size: 36rpx; font-weight: 700; letter-spacing: 0.04em; margin-top: 6rpx; }
-.copy { color: #3556d6; font-size: 25rpx; }
-.mono { font-variant-numeric: tabular-nums; }
+
+.result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8rpx 0;
+}
+
+.result-value {
+  font-size: 36rpx;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-top: 6rpx;
+}
+
+.copy {
+  color: $c-primary;
+  font-size: $font-sub;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
+}
 </style>

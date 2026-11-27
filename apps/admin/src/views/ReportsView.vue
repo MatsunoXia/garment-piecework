@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 
-import { api, type ReportRow } from '../api';
+import { api, type EmployeeRow, type ReportRow, type StyleRow } from '../api';
 import Modal from '../components/Modal.vue';
 import Pager from '../components/Pager.vue';
 import { confirmAction, formatDateTime, statusText, statusTone, toast, toastError } from '../ui';
@@ -17,9 +17,18 @@ const query = reactive({
   pageSize: 20,
   status: 'pending' as '' | 'pending' | 'approved' | 'rejected',
   keyword: '',
+  styleId: '',
+  styleProcessId: '',
+  employeeId: '',
   dateFrom: '',
   dateTo: '',
 });
+
+const styles = ref<StyleRow[]>([]);
+const employees = ref<EmployeeRow[]>([]);
+const processes = ref<Array<{ id: string; name: string }>>([]);
+const failures = ref<Array<{ id: string; code: string; message: string }>>([]);
+const failureOpen = ref(false);
 
 const rejectOpen = ref(false);
 const rejectReason = ref('');
@@ -32,6 +41,9 @@ async function load(): Promise<void> {
       pageSize: query.pageSize,
       status: query.status || undefined,
       keyword: query.keyword || undefined,
+      styleId: query.styleId || undefined,
+      styleProcessId: query.styleProcessId || undefined,
+      employeeId: query.employeeId || undefined,
       dateFrom: query.dateFrom || undefined,
       dateTo: query.dateTo || undefined,
     });
@@ -51,7 +63,33 @@ function search(): void {
   void load();
 }
 
-onMounted(load);
+onMounted(async () => {
+  try {
+    const [styleResult, employeeResult] = await Promise.all([
+      api.styles({ page: 1, pageSize: 100 }),
+      api.employees({ page: 1, pageSize: 200 }),
+    ]);
+    styles.value = styleResult.items;
+    employees.value = employeeResult.items;
+  } catch (error) {
+    toastError(error);
+  }
+  await load();
+});
+
+async function onStyleFilterChange(): Promise<void> {
+  query.styleProcessId = '';
+  processes.value = [];
+  if (query.styleId) {
+    try {
+      const result = await api.processes(query.styleId);
+      processes.value = result.items;
+    } catch (error) {
+      toastError(error);
+    }
+  }
+  search();
+}
 
 function toggleAll(event: Event): void {
   const checked = (event.target as HTMLInputElement).checked;
@@ -90,8 +128,8 @@ async function runBatch(action: 'approve' | 'reject'): Promise<void> {
       result.failedCount ? 'warn' : 'success',
     );
     if (result.failedCount > 0) {
-      console.warn('批量审核失败明细', result.failures);
-      toast(result.failures[0]?.message ?? '部分记录处理失败', 'warn');
+      failures.value = result.failures;
+      failureOpen.value = true;
     }
     rejectOpen.value = false;
     await load();
@@ -141,6 +179,18 @@ async function remove(row: ReportRow): Promise<void> {
             <option value="approved">已通过</option>
             <option value="rejected">已驳回</option>
             <option value="">全部状态</option>
+          </select>
+          <select v-model="query.styleId" class="select" @change="onStyleFilterChange">
+            <option value="">全部款式</option>
+            <option v-for="style in styles" :key="style.id" :value="style.id">{{ style.styleNo }} · {{ style.name }}</option>
+          </select>
+          <select v-if="processes.length" v-model="query.styleProcessId" class="select" @change="search">
+            <option value="">全部工序</option>
+            <option v-for="process in processes" :key="process.id" :value="process.id">{{ process.name }}</option>
+          </select>
+          <select v-model="query.employeeId" class="select" @change="search">
+            <option value="">全部员工</option>
+            <option v-for="employee in employees" :key="employee.id" :value="employee.id">{{ employee.name }}（{{ employee.employeeNo }}）</option>
           </select>
           <input v-model="query.keyword" class="input" placeholder="员工 / 款式关键字" @keyup.enter="search" />
           <input v-model="query.dateFrom" class="input" type="date" />
@@ -206,6 +256,21 @@ async function remove(row: ReportRow): Promise<void> {
       <template #footer>
         <button class="btn" @click="rejectOpen = false">取消</button>
         <button class="btn btn-danger" @click="submitReject">确认驳回</button>
+      </template>
+    </Modal>
+    <Modal v-if="failureOpen" title="批量处理失败明细" @close="failureOpen = false">
+      <table class="table">
+        <thead><tr><th>报工 ID</th><th>错误码</th><th>原因</th></tr></thead>
+        <tbody>
+          <tr v-for="item in failures" :key="item.id">
+            <td class="mono">{{ item.id.slice(0, 8) }}</td>
+            <td class="mono">{{ item.code }}</td>
+            <td>{{ item.message }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <template #footer>
+        <button class="btn btn-primary" @click="failureOpen = false">知道了</button>
       </template>
     </Modal>
   </div>

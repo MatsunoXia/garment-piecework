@@ -1,9 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
-  Patch,
+  Put,
   Post,
   Query,
   UseGuards,
@@ -16,8 +17,10 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import {
   CreateStyleDto,
+  CreateStyleOtherCostDto,
   ListStylesQueryDto,
   UpdateStyleDto,
+  UpdateStyleOtherCostDto,
 } from './dto/style.dto.js';
 import { StylesService } from './styles.service.js';
 
@@ -33,6 +36,14 @@ export class StylesController {
   @ApiOperation({ summary: '员工可报工的款式列表（按所属车间过滤）' })
   reportable(@CurrentUser() user: AuthUser) {
     return this.service.listReportableStyles(user);
+  }
+
+  // 必须声明在 GET /styles/:id 之前，否则 features 会被当成 id
+  @Get('features')
+  @Roles('admin')
+  @ApiOperation({ summary: '款式新能力开关（迁移 0004 是否可用）' })
+  features(@CurrentUser() user: AuthUser) {
+    return this.service.getStyleFeatures(user);
   }
 
   @Get(':id/report-options')
@@ -67,7 +78,7 @@ export class StylesController {
     return this.service.getStyleDetail(user, id);
   }
 
-  @Patch(':id')
+  @Put(':id')
   @Roles('admin')
   @ApiOperation({ summary: '修改款式基本信息与生产范围' })
   update(
@@ -76,6 +87,47 @@ export class StylesController {
     @Body() dto: UpdateStyleDto,
   ) {
     return this.service.updateStyle(user, id, dto);
+  }
+
+  @Get(':id/other-costs')
+  @Roles('admin')
+  @ApiOperation({ summary: '款式其他成本列表（未迁移 0004 时返回空列表）' })
+  listOtherCosts(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.listOtherCosts(user, id);
+  }
+
+  @Post(':id/other-costs')
+  @Roles('admin')
+  @ApiOperation({ summary: '新增款式其他成本（单款上限 20 条）' })
+  createOtherCost(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: CreateStyleOtherCostDto,
+  ) {
+    return this.service.createOtherCost(user, id, dto);
+  }
+
+  @Put(':id/other-costs/:costId')
+  @Roles('admin')
+  @ApiOperation({ summary: '修改款式其他成本（名称/金额/排序）' })
+  updateOtherCost(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('costId') costId: string,
+    @Body() dto: UpdateStyleOtherCostDto,
+  ) {
+    return this.service.updateOtherCost(user, id, costId, dto);
+  }
+
+  @Delete(':id/other-costs/:costId')
+  @Roles('admin')
+  @ApiOperation({ summary: '删除款式其他成本' })
+  deleteOtherCost(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('costId') costId: string,
+  ) {
+    return this.service.deleteOtherCost(user, id, costId);
   }
 
   @Post(':id/complete')
