@@ -18,6 +18,7 @@ import { CreateAdminInvitationDto } from './dto/create-admin-invitation.dto.js';
 import { CreateCompanyDto } from './dto/create-company.dto.js';
 import { UpdateAdminInvitationDto } from './dto/update-admin-invitation.dto.js';
 import { UpdateCompanyDto } from './dto/update-company.dto.js';
+import { UpdateSelfDto } from './dto/update-self.dto.js';
 import { OrganizationService } from './organization.service.js';
 
 @ApiTags('公司与管理员')
@@ -131,5 +132,14 @@ export class OrganizationController {
   @ApiOperation({ summary: '停用管理员' })
   deactivateAdmin(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.deactivateAdmin(user, id);
+  }
+
+  @Put('admins/me')
+  @UseGuards(JwtAuthGuard)
+  @Roles('admin')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '修改自己的姓名' })
+  updateSelf(@CurrentUser() user: AuthUser, @Body() dto: UpdateSelfDto) {
+    return this.service.updateSelfName(user, dto.name);
   }
 }

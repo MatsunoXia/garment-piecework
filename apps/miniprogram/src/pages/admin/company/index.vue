@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { onShow } from '@dcloudio/uni-app';
+import { onShareAppMessage, onShow } from '@dcloudio/uni-app';
 
 import { api } from '../../../api';
 import AdminNav from '../../../components/AdminNav.vue';
 import BottomSheet from '../../../components/BottomSheet.vue';
-import { clearAuth, getProfile, guard } from '../../../utils/auth';
+import QrCode from '../../../components/QrCode.vue';
+import { ENABLE_DEV_UI, WEB_ADMIN_URL } from '../../../config';
+import { clearAuth, getProfile, guard, setProfile } from '../../../utils/auth';
 import { confirm, formatDateTime, prompt, statusText, toast, toastError } from '../../../utils/request';
 
 /** 小程序版本（关于页展示；与 package.json version 保持一致） */
 const APP_VERSION = '1.1.0';
 
-type SheetKey = '' | 'profile' | 'company' | 'invite' | 'admins' | 'web' | 'about';
+type SheetKey = '' | 'profile' | 'company' | 'invite' | 'admins' | 'about';
 
 const company = ref<Awaited<ReturnType<typeof api.company>> | null>(null);
 const invitation = ref<Awaited<ReturnType<typeof api.invitations>>[number] | null>(null);
@@ -20,7 +22,10 @@ const invitations = ref<Array<{ id: string; status: string; expiresAt: string | 
 const adminToken = ref('');
 const loading = ref(false);
 const loadError = ref('');
-const profile = getProfile();
+const profile = ref(getProfile());
+/** 本地调试入口是否展示（正式发布前把 ENABLE_DEV_UI 关掉即可） */
+const devUI = ENABLE_DEV_UI;
+const webAdminUrl = WEB_ADMIN_URL;
 
 const sheetOpen = ref(false);
 const activeSheet = ref<SheetKey>('');
@@ -32,11 +37,9 @@ const sheetTitle = computed(() => {
     case 'company':
       return '公司资料';
     case 'invite':
-      return '邀请码（公司NO）';
+      return '邀请员工加入';
     case 'admins':
       return '管理员账号';
-    case 'web':
-      return 'Web 设置';
     case 'about':
       return '关于';
     default:
@@ -50,10 +53,29 @@ const inviteStatusText = computed(() => {
   return '可用';
 });
 
+/** 员工邀请链接：打开即进入「加入公司」，口令自动带过去 */
+const inviteLink = computed(() =>
+  invitation.value ? `/pages/login/index?joinCode=${invitation.value.code}` : '',
+);
+
+/** 管理员邀请链接：指向加入页的管理员邀请表单 */
+const adminInviteLink = computed(() =>
+  adminToken.value ? `/pages/join/index?adminToken=${adminToken.value}` : '',
+);
+
 onShow(async () => {
   if (!guard('admin')) return;
   await load();
 });
+
+/**
+ * 微信内转发邀请：管理员点「转发给员工」，员工收到的卡片点开就是加入页，
+ * 口令已带在 path 里 —— 这是当前微信环境下真正可用的「邀请链接」形态。
+ */
+onShareAppMessage(() => ({
+  title: `加入${company.value?.name || '我们公司'}，一起报工算工资`,
+  path: `/pages/login/index?joinCode=${invitation.value?.code ?? ''}`,
+}));
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -107,10 +129,33 @@ async function renameCompany(): Promise<void> {
   }
 }
 
+/** 修改自己的姓名：只改本人，不改他人；成功后同步本地 profile，导航处立即生效 */
+async function renameSelf(): Promise<void> {
+  const input = await prompt('修改我的姓名', profile.value?.name ?? '');
+  if (input === null) return;
+  const name = input.trim();
+  if (!name) {
+    toast('姓名不能为空');
+    return;
+  }
+  if (name === profile.value?.name) return;
+  try {
+    const result = await api.updateMyName(name);
+    if (profile.value) {
+      profile.value = { ...profile.value, name: result.name };
+      setProfile(profile.value);
+    }
+    toast(result.message, 'success');
+    await load();
+  } catch (error) {
+    toastError(error);
+  }
+}
+
 async function createInvitation(): Promise<void> {
   try {
     const result = await api.createInvitation();
-    toast(`公司NO：${result.code}`, 'success');
+    toast('新的邀请链接已生成', 'success');
     await load();
   } catch (error) {
     toastError(error);
@@ -119,7 +164,7 @@ async function createInvitation(): Promise<void> {
 
 async function disableInvitation(): Promise<void> {
   if (!invitation.value) return;
-  if (!(await confirm('停用当前公司NO？员工将无法再用它加入。', '确认停用'))) return;
+  if (!(await confirm('停用当前邀请链接？员工将无法再用该链接加入。', '确认停用'))) return;
   try {
     await api.updateInvitation(invitation.value.id, 'disabled');
     toast('已停用', 'success');
@@ -173,6 +218,13 @@ async function logout(): Promise<void> {
   clearAuth();
   uni.reLaunch({ url: '/pages/login/index' });
 }
+
+/** 本地调试：直接进入可切换身份的登录页（跳过自动恢复登录） */
+async function switchDevIdentity(): Promise<void> {
+  if (!(await confirm('将清掉当前登录态，进入本地调试登录页，可切换员工/管理员。', '切换身份'))) return;
+  clearAuth();
+  uni.reLaunch({ url: '/pages/login/index?dev=1' });
+}
 </script>
 
 <template>
@@ -180,8 +232,18 @@ async function logout(): Promise<void> {
     <view class="profile-head">
       <view class="avatar">{{ (profile?.name || '管').slice(0, 1) }}</view>
       <view class="profile-text">
-        <view class="name">{{ profile?.name || '管理员' }}</view>
-        <view class="muted small">{{ company?.name || '—' }} · 管理员</view>
+        <view class="name-row">
+          <text class="name">{{ profile?.name || '管理员' }}</text>
+          <text class="role-badge">管理员</text>
+        </view>
+        <view class="company-line">
+          <text class="muted small">公司编号</text>
+          <text class="mono company-no">{{ company?.companyNo || '—' }}</text>
+          <view class="copy-icon" role="button" aria-label="复制公司编号" @click="copy(company?.companyNo || '')">
+            <view class="copy-sheet"></view>
+            <view class="copy-sheet back"></view>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -216,8 +278,8 @@ async function logout(): Promise<void> {
         </view>
         <view class="menu" @click="openSheet('invite')">
           <view class="menu-main">
-            <text class="menu-label">邀请码（公司NO）</text>
-            <text class="muted small">{{ invitation?.code || '未生成' }} · {{ inviteStatusText }}</text>
+            <text class="menu-label">邀请员工加入</text>
+            <text class="muted small">发送邀请链接 / 二维码，员工点开即可加入</text>
           </view>
           <text class="arrow">›</text>
         </view>
@@ -249,13 +311,6 @@ async function logout(): Promise<void> {
           </view>
           <text class="arrow">›</text>
         </view>
-        <view class="menu" @click="openSheet('web')">
-          <view class="menu-main">
-            <text class="menu-label">Web 设置</text>
-            <text class="muted small">{{ company?.webPasswordConfigured ? 'Web 密码已设置' : 'Web 密码未设置' }}</text>
-          </view>
-          <text class="arrow">›</text>
-        </view>
         <view class="menu" @click="openSheet('about')">
           <view class="menu-main">
             <text class="menu-label">关于</text>
@@ -266,6 +321,9 @@ async function logout(): Promise<void> {
       </view>
 
       <button class="btn danger logout" @click="logout">退出登录 / 切换身份</button>
+      <button v-if="devUI" class="btn ghost logout dev-switch" @click="switchDevIdentity">
+        本地调试：切换员工 / 管理员身份
+      </button>
     </template>
 
     <!-- 我的资料 -->
@@ -274,43 +332,84 @@ async function logout(): Promise<void> {
         <view class="kv-row"><text>姓名</text><text>{{ profile?.name || '管理员' }}</text></view>
         <view class="kv-row"><text>身份</text><text>管理员</text></view>
         <view class="kv-row"><text>所属公司</text><text>{{ company?.name || '—' }}</text></view>
-        <view class="kv-row"><text>公司编号</text><text class="mono">{{ company?.companyNo || '-' }}</text></view>
+        <view class="kv-row">
+          <text>公司编号</text>
+          <view class="row" style="gap: 12rpx">
+            <text class="mono">{{ company?.companyNo || '-' }}</text>
+            <text class="copy" @click="copy(company?.companyNo || '')">复制</text>
+          </view>
+        </view>
+        <view class="form-actions">
+          <button class="btn primary" @click="renameSelf">修改我的姓名</button>
+        </view>
         <view class="muted small" style="margin-top: 16rpx">
-          员工与管理员共用同一小程序；切换身份请退出登录后重新选择。
+          姓名会显示在审核、报工、结算等记录里；只改你自己的，不影响其他管理员。
         </view>
       </view>
 
       <view v-else-if="activeSheet === 'company'">
         <view class="kv-row"><text>公司名称</text><text>{{ company?.name || '—' }}</text></view>
         <view class="kv-row">
-          <text>公司编号（电脑登录）</text>
+          <text>公司编号（电脑登录用）</text>
           <view class="row" style="gap: 12rpx">
             <text class="mono">{{ company?.companyNo || '-' }}</text>
             <text class="copy" @click="copy(company?.companyNo || '')">复制</text>
           </view>
         </view>
         <view class="kv-row"><text>公司状态</text><text>{{ statusText(company?.status || '') || '-' }}</text></view>
+
+        <view class="section-title">Web 管理后台</view>
+        <view class="kv-row">
+          <text>登录地址</text>
+          <view class="row" style="gap: 12rpx; max-width: 62%">
+            <text class="mono link-text" @click="copy(webAdminUrl)">{{ webAdminUrl }}</text>
+            <text class="copy" @click="copy(webAdminUrl)">复制</text>
+          </view>
+        </view>
+        <view class="kv-row">
+          <text>Web 管理密码</text>
+          <text>{{ company?.webPasswordConfigured ? '已设置' : '未设置' }}</text>
+        </view>
         <view class="form-actions">
           <button class="btn ghost" @click="renameCompany">修改公司名称</button>
+          <button class="btn primary" :disabled="!company?.isFounder" @click="setWebPassword">
+            {{ company?.webPasswordConfigured ? '重置 Web 密码' : '设置 Web 密码' }}
+          </button>
         </view>
-        <view class="muted small">公司编号用于电脑浏览器登录，不要发给员工；员工加入请用「邀请码（公司NO）」。</view>
+        <view v-if="!company?.isFounder" class="muted small" style="margin-top: 12rpx">
+          只有创始管理员可以设置 Web 管理密码。
+        </view>
+        <view class="muted small" style="margin-top: 12rpx">
+          电脑浏览器打开上面的登录地址，用「公司编号 + Web 密码」登录；密码至少 8 位。
+        </view>
       </view>
 
       <view v-else-if="activeSheet === 'invite'">
         <view v-if="invitation" class="invite">
-          <text class="invite-code mono">{{ invitation.code }}</text>
+          <view class="invite-title">员工邀请链接</view>
+          <view class="invite-link" @click="copy(inviteLink)">{{ inviteLink }}</view>
           <view class="tag" :class="invitation.status === 'active' ? 'green' : 'tag-muted'">{{ inviteStatusText }}</view>
         </view>
-        <view v-else class="empty-state">还没有公司NO，点击下方生成</view>
-        <view class="form-actions">
-          <button class="btn ghost" @click="copy(invitation?.code || '')">复制公司NO</button>
-          <button class="btn primary" @click="createInvitation">生成新码</button>
+        <view v-else class="empty-state">还没有邀请口令，点击下方生成</view>
+
+        <view v-if="invitation" class="qr-block">
+          <QrCode :value="inviteLink" :size="320" />
+          <view class="muted small qr-tip">员工用微信扫码或打开链接，姓名确认后即可加入</view>
         </view>
-        <button v-if="invitation?.status === 'active'" class="btn danger" style="margin-top: 16rpx" @click="disableInvitation">
-          停用当前公司NO
-        </button>
+
+        <view class="form-actions">
+          <button class="btn ghost" @click="copy(inviteLink)">复制邀请链接</button>
+          <button class="btn primary" open-type="share">转发给员工</button>
+        </view>
+        <view class="muted small" style="margin-top: 12rpx">
+          小程序未发布前，二维码内容是页面路径；发布后可直接发给员工或在微信里扫码进入。
+        </view>
+        <view class="form-actions">
+          <button class="btn danger" @click="createInvitation">重新生成邀请</button>
+          <button v-if="invitation?.status === 'active'" class="btn ghost" @click="disableInvitation">停用</button>
+        </view>
         <view class="muted small" style="margin-top: 16rpx">
-          员工首次进入小程序选择「我是员工」，填写姓名和这串公司NO即可加入；停用后旧码立即失效。
+          链接里的口令等同入职凭证，停用后立即失效；员工仍需管理员分配车间后才能报工。
         </view>
       </view>
 
@@ -325,11 +424,25 @@ async function logout(): Promise<void> {
         </view>
 
         <view class="section-title">管理员邀请</view>
-        <button class="btn ghost sm" @click="createAdminInvitation">创建管理员邀请口令</button>
-        <view v-if="adminToken" class="token">
-          <text class="mono">{{ adminToken }}</text>
-          <button class="btn sm" @click="copy(adminToken)">复制</button>
+        <button class="btn ghost sm" @click="createAdminInvitation">
+          {{ adminToken ? '重新生成邀请链接' : '生成管理员邀请链接' }}
+        </button>
+
+        <view v-if="adminToken" class="admin-invite">
+          <view class="invite-title">邀请链接（一次性展示，请立即发送）</view>
+          <view class="invite-link" @click="copy(adminInviteLink)">{{ adminInviteLink }}</view>
+          <view class="qr-block">
+            <QrCode :value="adminInviteLink" :size="300" />
+          </view>
+          <view class="form-actions">
+            <button class="btn ghost" @click="copy(adminInviteLink)">复制链接</button>
+            <button class="btn ghost" @click="copy(adminToken)">复制口令</button>
+          </view>
+          <view class="muted small">
+            链接只在本次展示，关闭后无法再取；需要再发请重新生成（旧链接立即失效）。
+          </view>
         </view>
+
         <view v-for="inv in invitations" :key="inv.id" class="list-row">
           <view class="muted small">{{ formatDateTime(inv.createdAt) }} · 使用 {{ inv.usedCount }} 次</view>
           <button class="btn sm" @click="toggleAdminInvitation(inv.id, inv.status)">
@@ -337,26 +450,6 @@ async function logout(): Promise<void> {
           </button>
         </view>
         <view v-if="invitations.length === 0" class="muted small">还没有管理员邀请记录</view>
-      </view>
-
-      <view v-else-if="activeSheet === 'web'">
-        <view class="kv-row">
-          <text>Web 管理密码</text>
-          <text>{{ company?.webPasswordConfigured ? '已设置' : '未设置' }}</text>
-        </view>
-        <view class="kv-row">
-          <text>登录地址</text>
-          <text class="mono">电脑浏览器打开 Web 后台</text>
-        </view>
-        <button class="btn primary" :disabled="!company?.isFounder" @click="setWebPassword">
-          {{ company?.webPasswordConfigured ? '重置 Web 管理密码' : '设置 Web 管理密码' }}
-        </button>
-        <view v-if="!company?.isFounder" class="muted small" style="margin-top: 12rpx">
-          只有创始管理员可以设置 Web 管理密码。
-        </view>
-        <view class="muted small" style="margin-top: 12rpx">
-          密码至少 8 位；设置后用「公司编号 + 密码」在电脑上登录管理后台。
-        </view>
       </view>
 
       <view v-else-if="activeSheet === 'about'">
@@ -402,11 +495,80 @@ async function logout(): Promise<void> {
 
 .profile-text {
   min-width: 0;
+  flex: 1;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
 }
 
 .name {
   font-size: 36rpx;
   font-weight: 700;
+}
+
+.role-badge {
+  font-size: 22rpx;
+  color: $c-primary;
+  background: $c-primary-soft;
+  border-radius: $radius-tag;
+  padding: 4rpx 12rpx;
+  line-height: 1.3;
+}
+
+.company-line {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-top: 8rpx;
+}
+
+.company-no {
+  font-weight: 600;
+  color: $c-text;
+  font-size: $font-sub;
+}
+
+/* CSS 绘制的「复制」图标：两个叠放的小方块，避免依赖不存在的字体图标 */
+.copy-icon {
+  width: 34rpx;
+  height: 34rpx;
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.copy-sheet {
+  position: absolute;
+  width: 20rpx;
+  height: 24rpx;
+  border: 2rpx solid $c-primary;
+  border-radius: 4rpx;
+  background: $c-card;
+  left: 6rpx;
+  top: 8rpx;
+  z-index: 1;
+}
+
+.copy-sheet.back {
+  left: 13rpx;
+  top: 2rpx;
+  background: $c-card;
+  z-index: 0;
+}
+
+.link-text {
+  color: $c-primary;
+  word-break: break-all;
+  font-size: $font-sub;
+}
+
+.dev-switch {
+  margin-top: 16rpx;
 }
 
 .mono {
@@ -462,6 +624,41 @@ async function logout(): Promise<void> {
   align-items: center;
   flex-wrap: wrap;
   margin-bottom: 8rpx;
+}
+
+.invite-title {
+  width: 100%;
+  font-size: $font-tag;
+  color: $c-text-sub;
+}
+
+.invite-link {
+  width: 100%;
+  font-size: $font-sub;
+  color: $c-primary;
+  background: $c-primary-soft;
+  border-radius: $radius-tag;
+  padding: 14rpx 16rpx;
+  word-break: break-all;
+  line-height: 1.5;
+}
+
+.qr-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+  margin: 20rpx 0;
+}
+
+.qr-tip {
+  text-align: center;
+}
+
+.admin-invite {
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid $c-border;
 }
 
 .invite-code {

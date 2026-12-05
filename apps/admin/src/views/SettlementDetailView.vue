@@ -98,36 +98,40 @@ onMounted(load);
 
     <div class="card mt-16">
       <div class="card-head"><h3>工序明细</h3></div>
-      <table class="table">
-        <thead><tr><th>工序</th><th>分组</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th></tr></thead>
-        <tbody>
-          <tr v-for="item in detail.processItems" :key="item.id">
-            <td>{{ item.processName }}</td>
-            <td class="muted">{{ item.groupName || '-' }}</td>
-            <td class="num">{{ item.quantity }}</td>
-            <td class="num mono">{{ item.unitPrice }}</td>
-            <td class="num mono">{{ item.amount }}</td>
-          </tr>
-          <tr v-if="detail.processItems.length === 0"><td colspan="5" class="empty">无工序明细</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>工序</th><th>分组</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th></tr></thead>
+          <tbody>
+            <tr v-for="item in detail.processItems" :key="item.id">
+              <td>{{ item.processName }}</td>
+              <td class="muted">{{ item.groupName || '-' }}</td>
+              <td class="num">{{ item.quantity }}</td>
+              <td class="num mono">{{ item.unitPrice }}</td>
+              <td class="num mono">{{ item.amount }}</td>
+            </tr>
+            <tr v-if="detail.processItems.length === 0"><td colspan="5" class="empty">无工序明细</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div class="card mt-16">
       <div class="card-head"><h3>报工依据（{{ detail.reportItems.length }} 条）</h3></div>
-      <table class="table">
-        <thead><tr><th>工序</th><th>捆号</th><th>码数</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th></tr></thead>
-        <tbody>
-          <tr v-for="item in detail.reportItems" :key="item.id">
-            <td>{{ item.processName }}</td>
-            <td class="mono">{{ item.bundleNo }}</td>
-            <td>{{ item.size || '-' }}</td>
-            <td class="num">{{ item.quantity }}</td>
-            <td class="num mono">{{ item.unitPrice }}</td>
-            <td class="num mono">{{ item.amount }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>工序</th><th>捆号</th><th>码数</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th></tr></thead>
+          <tbody>
+            <tr v-for="item in detail.reportItems" :key="item.id">
+              <td>{{ item.processName }}</td>
+              <td class="mono">{{ item.bundleNo }}</td>
+              <td>{{ item.size || '-' }}</td>
+              <td class="num">{{ item.quantity }}</td>
+              <td class="num mono">{{ item.unitPrice }}</td>
+              <td class="num mono">{{ item.amount }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
   <div v-else-if="loading" class="empty">加载中…</div>

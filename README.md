@@ -119,6 +119,11 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 
 ### 4.4 生成 Prisma Client
 
+`apps/api/package.json` 已配置 `postinstall: prisma generate`，正常执行 `pnpm install` 时
+会自动生成到 `apps/api/src/generated/`（该目录不进版本库）。
+
+如果跳过安装脚本（`--ignore-scripts`）或修改了 `prisma/schema.prisma`，需要手动重新生成：
+
 ```bash
 cd apps\api
 pnpm exec prisma generate

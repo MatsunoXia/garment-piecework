@@ -211,7 +211,7 @@ async function submit(): Promise<void> {
           <view class="field-label">备注（可选）</view>
           <input v-model="form.remark" class="input" maxlength="200" />
         </view>
-        <view class="field">
+        <!-- <view class="field">
           <view class="field-label">生产范围</view>
           <view class="row" style="gap: 16rpx">
             <view
@@ -262,7 +262,7 @@ async function submit(): Promise<void> {
             </view>
           </picker>
           <view class="muted small hint">模板工序默认未定价，创建后请在详情中补录工价。</view>
-        </view>
+        </view> -->
       </view>
 
       <!-- 经营信息（可选，可折叠） -->

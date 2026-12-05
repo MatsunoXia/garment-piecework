@@ -55,9 +55,26 @@ function loadMore(): void {
   void load();
 }
 
+/**
+ * 员工只能撤回还没被审核通过的报工（待审核 / 已驳回）。
+ * 已通过的报工已计入工资统计，必须由管理员处理；已结算/已归档款式的报工也不再提供入口。
+ * 这里只做展示层收敛，最终仍由后端与触发器校验。
+ */
+function canDelete(row: MyReport): boolean {
+  if (row.style.status === 'settled' || row.style.status === 'archived') return false;
+  return row.status !== 'approved';
+}
+
+/** 不能删除时给出准确原因，避免把「已通过未结算」误标成「已结算」 */
+function deleteHint(row: MyReport): string {
+  if (row.style.status === 'archived') return '已归档';
+  if (row.style.status === 'settled') return '已结算';
+  return '如需删除请联系管理员';
+}
+
 async function remove(row: MyReport): Promise<void> {
   const ok = await confirm(
-    `确认删除这条报工？\n${row.style.name} · ${row.process.name} · 捆号 ${row.bundle.bundleNo} · ${row.bundle.quantity} 件\n已进入结算的报工不能删除。`,
+    `确认删除这条报工？\n${row.style.name} · ${row.process.name} · 捆号 ${row.bundle.bundleNo} · ${row.bundle.quantity} 件\n删除后该捆可由他人重新报工。`,
     '删除',
   );
   if (!ok) return;
@@ -138,7 +155,8 @@ async function remove(row: MyReport): Promise<void> {
 
       <view class="row between footer-line">
         <text class="muted small">{{ formatDateTime(row.reportedAt) }}</text>
-        <button class="btn sm danger" @click="remove(row)">删除</button>
+        <button v-if="canDelete(row)" class="btn sm danger" @click="remove(row)">删除</button>
+        <text v-else class="muted small">{{ deleteHint(row) }}</text>
       </view>
     </view>
 

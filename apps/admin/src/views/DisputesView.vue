@@ -123,55 +123,57 @@ function normalizeConfirm(row: DisputeRow): void {
         </div>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>款式 / 工序</th>
-            <th>捆号</th>
-            <th>原员工</th>
-            <th>质疑员工</th>
-            <th>争议原因</th>
-            <th>发起时间</th>
-            <th>状态 / 结果</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td>
-              <template v-if="row.report">
-                <strong>{{ row.report.style.name }}</strong>
-                <div class="hint">{{ row.report.process.name }} · {{ row.report.style.styleNo }}</div>
-              </template>
-              <span v-else class="muted">原报工已删除</span>
-            </td>
-            <td class="mono">{{ row.report?.bundle.bundleNo ?? '-' }}</td>
-            <td>{{ row.originalEmployee.name }}<div class="hint">{{ row.originalEmployee.employeeNo }}</div></td>
-            <td>{{ row.challenger.name }}<div class="hint">{{ row.challenger.employeeNo }}</div></td>
-            <td class="muted">{{ row.reason || '-' }}</td>
-            <td class="hint">{{ formatDateTime(row.createdAt) }}</td>
-            <td>
-              <span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span>
-              <div v-if="row.resultText" class="hint">{{ row.resultText }}</div>
-              <div v-if="row.rejectReason" class="hint">驳回原因：{{ row.rejectReason }}</div>
-              <div v-if="row.terminationReason" class="hint">{{ row.terminationReason }}</div>
-            </td>
-            <td>
-              <div class="actions">
-                <template v-if="row.status === 'pending'">
-                  <button class="btn btn-sm" @click="normalizeConfirm(row)">确认原员工</button>
-                  <button class="btn btn-sm btn-primary" @click="openResolve(row, 'confirm_challenger')">转给质疑员工</button>
-                  <button class="btn btn-sm btn-danger" @click="openResolve(row, 'reject_original_report')">驳回原报工</button>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>款式 / 工序</th>
+              <th>捆号</th>
+              <th>原员工</th>
+              <th>质疑员工</th>
+              <th>争议原因</th>
+              <th>发起时间</th>
+              <th>状态 / 结果</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td>
+                <template v-if="row.report">
+                  <strong>{{ row.report.style.name }}</strong>
+                  <div class="hint">{{ row.report.process.name }} · {{ row.report.style.styleNo }}</div>
                 </template>
-                <button class="btn btn-sm" @click="openDetail(row)">详情</button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0">
-            <td colspan="8" class="empty">暂无争议记录</td>
-          </tr>
-        </tbody>
-      </table>
+                <span v-else class="muted">原报工已删除</span>
+              </td>
+              <td class="mono">{{ row.report?.bundle.bundleNo ?? '-' }}</td>
+              <td>{{ row.originalEmployee.name }}<div class="hint">{{ row.originalEmployee.employeeNo }}</div></td>
+              <td>{{ row.challenger.name }}<div class="hint">{{ row.challenger.employeeNo }}</div></td>
+              <td class="muted">{{ row.reason || '-' }}</td>
+              <td class="hint">{{ formatDateTime(row.createdAt) }}</td>
+              <td>
+                <span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span>
+                <div v-if="row.resultText" class="hint">{{ row.resultText }}</div>
+                <div v-if="row.rejectReason" class="hint">驳回原因：{{ row.rejectReason }}</div>
+                <div v-if="row.terminationReason" class="hint">{{ row.terminationReason }}</div>
+              </td>
+              <td>
+                <div class="actions">
+                  <template v-if="row.status === 'pending'">
+                    <button class="btn btn-sm" @click="normalizeConfirm(row)">确认原员工</button>
+                    <button class="btn btn-sm btn-primary" @click="openResolve(row, 'confirm_challenger')">转给质疑员工</button>
+                    <button class="btn btn-sm btn-danger" @click="openResolve(row, 'reject_original_report')">驳回原报工</button>
+                  </template>
+                  <button class="btn btn-sm" @click="openDetail(row)">详情</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0">
+              <td colspan="8" class="empty">暂无争议记录</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="query.page" :page-size="query.pageSize" :total="total" @update:page="turnPage" />
     </div>
 

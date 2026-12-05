@@ -261,11 +261,8 @@ export class AuthService {
     return Boolean(appId && appSecret);
   }
 
-  /**
-   * 本地开发登录：跳过微信 code 换取，直接使用 OpenID。
-   * 仅在 ENABLE_DEV_LOGIN=true 且非 production 环境可用。
-   */
-  async devLogin(openid: string): Promise<LoginResult> {
+  /** 开发登录开关校验：ENABLE_DEV_LOGIN=true 且非 production */
+  private assertDevLoginEnabled(): void {
     const enabled = this.config.get<string>('ENABLE_DEV_LOGIN') === 'true';
     const isProduction = this.config.get<string>('NODE_ENV') === 'production';
 
@@ -275,8 +272,162 @@ export class AuthService {
         '开发登录未开启。请在 apps/api/.env 中设置 ENABLE_DEV_LOGIN=true 后重启服务。',
       );
     }
+  }
 
+  /**
+   * 本地开发登录：跳过微信 code 换取，直接使用 OpenID。
+   * 仅在 ENABLE_DEV_LOGIN=true 且非 production 环境可用。
+   */
+  async devLogin(openid: string): Promise<LoginResult> {
+    this.assertDevLoginEnabled();
     return this.buildLoginResult(openid);
+  }
+
+  /**
+   * 本地调试用：列出可模拟登录的身份（管理员 + 员工）。
+   *
+   * 为什么需要它：开发者手上往往没有「已绑定员工的 OpenID」，
+   * 随便输一个 OpenID 只会落到 pending 状态、进不了员工端。
+   * 这里直接把库里真实的管理员/员工列出来，前端点一下就能以该身份登录。
+   * 仅本地开发可用，production 下不可达。
+   */
+  async devIdentities(): Promise<
+    Array<{
+      role: 'admin' | 'employee';
+      id: string;
+      name: string;
+      code: string | null;
+      companyName: string;
+      openid: string | null;
+      bound: boolean;
+    }>
+  > {
+    this.assertDevLoginEnabled();
+
+    const [admins, employees] = await Promise.all([
+      this.prisma.admins.findMany({
+        where: { status: 'active', companies: { status: 'active' } },
+        select: {
+          id: true,
+          name: true,
+          openid: true,
+          companies: { select: { name: true } },
+        },
+        orderBy: { created_at: 'asc' },
+        take: 50,
+      }),
+      this.prisma.employees.findMany({
+        where: { status: 'active', companies: { status: 'active' } },
+        select: {
+          id: true,
+          name: true,
+          employee_no: true,
+          companies: { select: { name: true } },
+          employee_wechat_bindings: { select: { openid: true } },
+        },
+        orderBy: [{ company_id: 'asc' }, { employee_no: 'asc' }],
+        take: 100,
+      }),
+    ]);
+
+    return [
+      ...admins.map((admin) => ({
+        role: 'admin' as const,
+        id: admin.id,
+        name: admin.name,
+        code: null,
+        companyName: admin.companies.name,
+        openid: admin.openid,
+        bound: Boolean(admin.openid),
+      })),
+      ...employees.map((employee) => {
+        const openid = employee.employee_wechat_bindings[0]?.openid ?? null;
+        return {
+          role: 'employee' as const,
+          id: employee.id,
+          name: employee.name,
+          code: employee.employee_no,
+          companyName: employee.companies.name,
+          openid,
+          bound: Boolean(openid),
+        };
+      }),
+    ];
+  }
+
+  /**
+   * 本地调试用：不校验 OpenID 绑定，直接以指定身份签发令牌。
+   * 用于「没有绑定微信的员工」也要能进员工端做联调；production 下不可达。
+   */
+  async devLoginAs(
+    role: 'admin' | 'employee',
+    id: string,
+  ): Promise<LoginResult> {
+    this.assertDevLoginEnabled();
+
+    if (role === 'admin') {
+      const admin = await this.prisma.admins.findFirst({
+        where: { id, status: 'active', companies: { status: 'active' } },
+        select: {
+          id: true,
+          name: true,
+          openid: true,
+          company_id: true,
+          companies: { select: { name: true } },
+        },
+      });
+
+      if (!admin) {
+        throw BusinessException.notFound(
+          'DEV_ADMIN_NOT_FOUND',
+          '该管理员不存在或已停用',
+        );
+      }
+
+      return this.issueIdentity(
+        {
+          role: 'admin',
+          id: admin.id,
+          companyId: admin.company_id,
+          companyName: admin.companies.name,
+          name: admin.name,
+          description: `${admin.companies.name} · 管理员`,
+        },
+        admin.openid ?? `dev-admin-${admin.id.slice(0, 8)}`,
+      );
+    }
+
+    const employee = await this.prisma.employees.findFirst({
+      where: { id, status: 'active', companies: { status: 'active' } },
+      select: {
+        id: true,
+        name: true,
+        employee_no: true,
+        company_id: true,
+        companies: { select: { name: true } },
+        employee_wechat_bindings: { select: { openid: true } },
+      },
+    });
+
+    if (!employee) {
+      throw BusinessException.notFound(
+        'DEV_EMPLOYEE_NOT_FOUND',
+        '该员工不存在或已停用',
+      );
+    }
+
+    return this.issueIdentity(
+      {
+        role: 'employee',
+        id: employee.id,
+        companyId: employee.company_id,
+        companyName: employee.companies.name,
+        name: employee.name,
+        description: `${employee.companies.name} · 员工 ${employee.employee_no}`,
+      },
+      employee.employee_wechat_bindings[0]?.openid ??
+        `dev-employee-${employee.id.slice(0, 8)}`,
+    );
   }
 
   async selectIdentity(

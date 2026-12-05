@@ -203,47 +203,49 @@ async function remove(row: ReportRow): Promise<void> {
         </div>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th style="width: 36px"><input type="checkbox" @change="toggleAll" /></th>
-            <th>款式</th>
-            <th>工序</th>
-            <th>捆号</th>
-            <th>报工员工</th>
-            <th>来源</th>
-            <th>报工时间</th>
-            <th>状态</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td><input v-model="selected" type="checkbox" :value="row.id" :disabled="row.status !== 'pending'" /></td>
-            <td><strong>{{ row.style.name }}</strong><div class="hint mono">{{ row.style.styleNo }}</div></td>
-            <td>{{ row.process.name }}<div class="hint">¥{{ row.process.unitPrice }}/件</div></td>
-            <td class="mono">{{ row.bundle.bundleNo }}<div class="hint">{{ row.bundle.size || '-' }} · {{ row.bundle.quantity }} 件</div></td>
-            <td>{{ row.employee.name }}<div class="hint">{{ row.employee.employeeNo }}</div></td>
-            <td><span class="tag" :class="row.source === 'admin_proxy' ? 'tag-blue' : 'tag-gray'">{{ statusText(row.source) }}</span></td>
-            <td class="hint">{{ formatDateTime(row.reportedAt) }}</td>
-            <td>
-              <span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span>
-              <div v-if="row.rejectReason" class="hint">{{ row.rejectReason }}</div>
-              <div v-if="row.operatorRemark" class="hint">备注：{{ row.operatorRemark }}</div>
-            </td>
-            <td>
-              <div class="actions">
-                <template v-if="row.status === 'pending'">
-                  <button class="btn btn-sm btn-primary" @click="approveOne(row)">通过</button>
-                  <button class="btn btn-sm" @click="selected = [row.id]; batch('reject')">驳回</button>
-                </template>
-                <button class="btn btn-sm btn-danger" @click="remove(row)">删除</button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0"><td colspan="9" class="empty">没有符合条件的报工</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th style="width: 36px"><input type="checkbox" @change="toggleAll" /></th>
+              <th>款式</th>
+              <th>工序</th>
+              <th>捆号</th>
+              <th>报工员工</th>
+              <th>来源</th>
+              <th>报工时间</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td><input v-model="selected" type="checkbox" :value="row.id" :disabled="row.status !== 'pending'" /></td>
+              <td><strong>{{ row.style.name }}</strong><div class="hint mono">{{ row.style.styleNo }}</div></td>
+              <td>{{ row.process.name }}<div class="hint">¥{{ row.process.unitPrice }}/件</div></td>
+              <td class="mono">{{ row.bundle.bundleNo }}<div class="hint">{{ row.bundle.size || '-' }} · {{ row.bundle.quantity }} 件</div></td>
+              <td>{{ row.employee.name }}<div class="hint">{{ row.employee.employeeNo }}</div></td>
+              <td><span class="tag" :class="row.source === 'admin_proxy' ? 'tag-blue' : 'tag-gray'">{{ statusText(row.source) }}</span></td>
+              <td class="hint">{{ formatDateTime(row.reportedAt) }}</td>
+              <td>
+                <span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span>
+                <div v-if="row.rejectReason" class="hint">{{ row.rejectReason }}</div>
+                <div v-if="row.operatorRemark" class="hint">备注：{{ row.operatorRemark }}</div>
+              </td>
+              <td>
+                <div class="actions">
+                  <template v-if="row.status === 'pending'">
+                    <button class="btn btn-sm btn-primary" @click="approveOne(row)">通过</button>
+                    <button class="btn btn-sm" @click="selected = [row.id]; batch('reject')">驳回</button>
+                  </template>
+                  <button class="btn btn-sm btn-danger" @click="remove(row)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0"><td colspan="9" class="empty">没有符合条件的报工</td></tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="query.page" :page-size="query.pageSize" :total="total" @update:page="load" />
     </div>
 
@@ -259,16 +261,18 @@ async function remove(row: ReportRow): Promise<void> {
       </template>
     </Modal>
     <Modal v-if="failureOpen" title="批量处理失败明细" @close="failureOpen = false">
-      <table class="table">
-        <thead><tr><th>报工 ID</th><th>错误码</th><th>原因</th></tr></thead>
-        <tbody>
-          <tr v-for="item in failures" :key="item.id">
-            <td class="mono">{{ item.id.slice(0, 8) }}</td>
-            <td class="mono">{{ item.code }}</td>
-            <td>{{ item.message }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>报工 ID</th><th>错误码</th><th>原因</th></tr></thead>
+          <tbody>
+            <tr v-for="item in failures" :key="item.id">
+              <td class="mono">{{ item.id.slice(0, 8) }}</td>
+              <td class="mono">{{ item.code }}</td>
+              <td>{{ item.message }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <template #footer>
         <button class="btn btn-primary" @click="failureOpen = false">知道了</button>
       </template>

@@ -11,6 +11,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator.js';
 import { Public } from '../common/decorators/public.decorator.js';
 import { Roles } from '../common/decorators/roles.decorator.js';
 import { DevLoginDto } from './dto/dev-login.dto.js';
+import { DevLoginAsDto } from './dto/dev-login-as.dto.js';
 import { SelectIdentityDto } from './dto/select-identity.dto.js';
 import { SetWebPasswordDto } from './dto/set-web-password.dto.js';
 import { WebLoginDto } from './dto/web-login.dto.js';
@@ -44,6 +45,21 @@ export class AuthController {
   @ApiOperation({ summary: '本地开发登录（需 ENABLE_DEV_LOGIN=true）' })
   devLogin(@Body() dto: DevLoginDto) {
     return this.authService.devLogin(dto.openid);
+  }
+
+  @Get('dev/identities')
+  @Public()
+  @ApiOperation({ summary: '本地调试：可模拟登录的管理员/员工列表' })
+  devIdentities() {
+    return this.authService.devIdentities();
+  }
+
+  @Post('dev/login-as')
+  @HttpCode(200)
+  @Public()
+  @ApiOperation({ summary: '本地调试：以指定身份直接登录（不校验微信绑定）' })
+  devLoginAs(@Body() dto: DevLoginAsDto) {
+    return this.authService.devLoginAs(dto.role, dto.id);
   }
 
   @Post('web/login')

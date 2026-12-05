@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { reactive, ref, watch } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 
 import { api } from '../../api';
@@ -32,7 +32,79 @@ const employeeForm = reactive({ name: '', inviteCode: '' });
 const previewName = ref('');
 const created = ref<{ companyNo: string; inviteCode: string; companyName: string } | null>(null);
 
-onLoad(() => {
+/** 本地调试模式：跳过自动恢复登录，直接停在身份选择页，便于在管理员/员工之间来回切换 */
+const devMode = ref(false);
+/** 上次用过的管理员 / 员工 OpenID，用于一键切换（仅本地调试） */
+const devAdmin = ref((uni.getStorageSync('gp_dev_openid_admin') as string) || '');
+const devEmployee = ref((uni.getStorageSync('gp_dev_openid_employee') as string) || '');
+
+/** 本地调试：库里真实存在的管理员/员工，点一下直接以该身份进入 */
+interface DevIdentity {
+  role: 'admin' | 'employee';
+  id: string;
+  name: string;
+  code: string | null;
+  companyName: string;
+  openid: string | null;
+  bound: boolean;
+}
+const devIdentities = ref<DevIdentity[]>([]);
+const devIdentitiesLoading = ref(false);
+const devIdentitiesError = ref('');
+
+async function loadDevIdentities(): Promise<void> {
+  if (devIdentitiesLoading.value) return;
+  devIdentitiesLoading.value = true;
+  devIdentitiesError.value = '';
+  try {
+    devIdentities.value = await api.devIdentities();
+  } catch (error) {
+    devIdentitiesError.value = error instanceof Error ? error.message : '加载失败';
+  } finally {
+    devIdentitiesLoading.value = false;
+  }
+}
+
+/** 以列表中某个真实身份直接登录（不要求该员工已绑定微信） */
+async function devEnterAs(identity: DevIdentity): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    clearAuth();
+    const result = await api.devLoginAs(identity.role, identity.id);
+    const profile = establishSession(result);
+    if (!profile) {
+      toast('该身份尚未生效，请重试');
+      return;
+    }
+    toast(`已进入：${identity.name}（${identity.role === 'admin' ? '管理员' : '员工'}）`, 'success');
+    goHome(profile.role);
+  } catch (error) {
+    toastError(error);
+  } finally {
+    loading.value = false;
+  }
+}
+
+onLoad((options) => {
+  // 员工邀请链接：直接进入「加入公司」，口令已带在链接里，不用手输
+  const joinCode = String(options?.joinCode ?? options?.code ?? '').trim();
+  if (joinCode) {
+    employeeForm.inviteCode = joinCode.toUpperCase();
+    view.value = 'employee';
+    void previewInvite();
+    return;
+  }
+
+  if (options?.dev === '1' && DEV_UI) {
+    devMode.value = true;
+    // 本地调试进入：先清掉上一个身份的本地会话，否则会被自动恢复逻辑直接送进原身份首页
+    clearAuth();
+    showDev.value = true;
+    view.value = 'choose';
+    void loadDevIdentities();
+    return;
+  }
   void restore();
 });
 
@@ -235,7 +307,7 @@ async function submitBoss(): Promise<void> {
 
 async function submitEmployee(): Promise<void> {
   if (!employeeForm.name.trim() || !employeeForm.inviteCode.trim()) {
-    toast('请填写姓名和公司NO');
+    toast('请填写姓名和邀请口令');
     return;
   }
 
@@ -269,7 +341,7 @@ async function submitEmployee(): Promise<void> {
 
 async function previewInvite(): Promise<void> {
   if (!employeeForm.inviteCode.trim()) {
-    toast('请先输入公司NO');
+    toast('请先输入邀请口令');
     return;
   }
   try {
@@ -302,11 +374,41 @@ async function devEnter(): Promise<void> {
   }
   loading.value = true;
   try {
-    uni.setStorageSync('gp_dev_openid', devOpenid.value.trim());
-    const result = await api.devLogin(devOpenid.value.trim());
-    if (routeLoginResult(result)) return;
+    const openid = devOpenid.value.trim();
+    uni.setStorageSync('gp_dev_openid', openid);
+    // 切换身份前先清掉旧会话，避免旧 profile 干扰 guard 判断
+    clearAuth();
+    const result = await api.devLogin(openid);
+
+    if (result.requiresIdentitySelection) {
+      routeLoginResult(result);
+      return;
+    }
+
+    const profile = establishSession(result);
+    if (profile) {
+      // 记住两种身份各自的 OpenID，下次可一键切换
+      if (profile.role === 'admin') {
+        devAdmin.value = openid;
+        uni.setStorageSync('gp_dev_openid_admin', openid);
+      } else {
+        devEmployee.value = openid;
+        uni.setStorageSync('gp_dev_openid_employee', openid);
+      }
+      goHome(profile.role);
+      return;
+    }
+
+    // 该 OpenID 还没绑定任何身份：明确告知下一步，而不是静默停在原页
     if (getToken()) {
-      toast('已模拟该微信身份，请选择老板或员工');
+      uni.showModal({
+        title: '该 OpenID 还没有身份',
+        content:
+          '它没有绑定任何管理员或员工，只会进入「待加入」状态。\n\n想直接模拟员工，请用上方「库里已有身份」列表点选；想走真实加入流程，请选择「我是员工」并填写邀请口令。',
+        showCancel: false,
+        confirmText: '知道了',
+      });
+      return;
     }
   } catch (error) {
     toastError(error);
@@ -314,6 +416,13 @@ async function devEnter(): Promise<void> {
     loading.value = false;
   }
 }
+
+/** 展开调试面板时自动拉一次身份列表（choose 页手动点开的情况） */
+watch(showDev, (visible) => {
+  if (visible && DEV_UI && devIdentities.value.length === 0) {
+    void loadDevIdentities();
+  }
+});
 
 function enterAdmin(): void {
   const profile = getProfile();
@@ -378,7 +487,7 @@ function back(): void {
         <view class="role-icon">员</view>
         <view class="role-text">
           <view class="role-name">我是员工</view>
-          <view class="role-desc">输入公司NO加入，报工并查看自己的工资</view>
+          <view class="role-desc">用管理员发的邀请链接加入，报工并看工资</view>
         </view>
         <view class="role-arrow">›</view>
       </view>
@@ -389,13 +498,46 @@ function back(): void {
       </view>
 
       <view v-if="showDev" class="dev-box">
+        <!-- 首选：直接点库里已有的身份，员工不需要先绑定微信 -->
+        <view class="dev-section-title">
+          库里已有身份（点一下直接进入）
+          <text v-if="devIdentitiesLoading" class="muted small">加载中…</text>
+          <text v-else class="link-mini" @click="loadDevIdentities">刷新</text>
+        </view>
+        <view v-if="devIdentitiesError" class="muted small">{{ devIdentitiesError }}</view>
+        <view v-else-if="devIdentities.length === 0 && !devIdentitiesLoading" class="muted small">
+          库里还没有管理员/员工，先用下面的 OpenID 创建公司
+        </view>
+        <view v-else class="dev-id-list">
+          <view
+            v-for="item in devIdentities"
+            :key="item.role + item.id"
+            class="dev-id-row"
+            @click="devEnterAs(item)"
+          >
+            <view class="dev-id-main">
+              <view class="dev-id-name">
+                {{ item.name }}
+                <text class="dev-role" :class="item.role">{{ item.role === 'admin' ? '管理员' : '员工' }}</text>
+              </view>
+              <view class="muted small">
+                {{ item.companyName }}<text v-if="item.code"> · {{ item.code }}</text>
+                <text v-if="item.role === 'employee' && !item.bound"> · 未绑定微信（调试可直接进）</text>
+              </view>
+            </view>
+            <text class="dev-id-enter">进入 ›</text>
+          </view>
+        </view>
+
+        <view class="dev-divider"></view>
+        <view class="dev-section-title">或输入模拟微信 OpenID</view>
         <view class="field">
-          <view class="field-label">模拟微信 OpenID</view>
           <input v-model="devOpenid" class="input" placeholder="dev_boss_001" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
         </view>
-        <button class="btn ghost" :disabled="loading" @click="devEnter">使用该身份继续</button>
+        <button class="btn ghost" :disabled="loading" @click="devEnter">使用该 OpenID 继续</button>
+
         <view class="muted small" style="margin-top: 12rpx">
-          需要 API 的 ENABLE_DEV_LOGIN=true。换一个 OpenID 可分别模拟老板和员工。
+          OpenID 只能进入已绑定该微信的管理员/员工；未绑定时会停在「待加入」，需要走加入流程。
         </view>
         <view class="reset-link" @click="resetLocal">清除本地登录，重新走首次进入</view>
       </view>
@@ -407,7 +549,7 @@ function back(): void {
 
     <!-- 老板：创建公司 -->
     <view v-else-if="view === 'boss'" class="body">
-      <view class="back" @click="back">← 返回身份选择</view>
+      <view class="back" @click="back"> < 返回身份选择</view>
       <view class="form-title">创建公司</view>
       <view class="form-sub">你将自动成为创始管理员</view>
 
@@ -429,10 +571,10 @@ function back(): void {
         </view>
       </view>
 
-      <view class="alert info">
+      <!-- <view class="alert info">
         创建后会生成两个码：<text style="font-weight:600">公司编号</text>（电脑后台登录用）和
         <text style="font-weight:600">公司NO</text>（发给员工加入用）。请妥善保存。
-      </view>
+      </view> -->
 
       <button class="btn primary" :disabled="loading" @click="submitBoss">
         {{ loading ? '创建中…' : '创建公司并进入管理端' }}
@@ -441,9 +583,9 @@ function back(): void {
 
     <!-- 员工：加入公司 -->
     <view v-else-if="view === 'employee'" class="body">
-      <view class="back" @click="back">← 返回身份选择</view>
+      <view class="back" @click="back"> < 返回身份选择</view>
       <view class="form-title">加入公司</view>
-      <view class="form-sub">向老板索取 8 位公司NO</view>
+      <view class="form-sub">打开管理员发的邀请链接会自动带入口令；也可手动填写</view>
 
       <view class="card">
         <view class="field">
@@ -451,15 +593,15 @@ function back(): void {
           <input v-model="employeeForm.name" class="input" maxlength="50" placeholder="用于工资统计，请填真实姓名" confirm-type="next" :adjust-position="true" cursor-spacing="20" />
         </view>
         <view class="field" style="margin-bottom: 0">
-          <view class="field-label">公司NO</view>
-          <input v-model="employeeForm.inviteCode" class="input" maxlength="32" placeholder="例如 K7M2Q9XP" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
+          <view class="field-label">邀请口令</view>
+          <input v-model="employeeForm.inviteCode" class="input" maxlength="32" placeholder="点邀请链接会自动填入" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
           <view class="muted small" style="margin-top: 8rpx">
-            由老板创建公司后生成，员工加入专用；不是 C 开头的公司编号。
+            由管理员在公司资料里生成，员工加入专用；不是 C 开头的公司编号。
           </view>
         </view>
       </view>
 
-      <button class="btn ghost sm" style="margin-bottom: 20rpx" @click="previewInvite">校验公司NO</button>
+      <button class="btn ghost sm" style="margin-bottom: 20rpx" @click="previewInvite">校验邀请口令</button>
       <view v-if="previewName" class="alert info">校验通过，将加入：{{ previewName }}</view>
 
       <view class="alert warn">
@@ -677,6 +819,76 @@ function back(): void {
   border-radius: $radius-card;
   padding: 24rpx;
   box-shadow: $shadow-card;
+}
+
+.dev-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: $font-tag;
+  color: $c-text-sub;
+  margin-bottom: 12rpx;
+}
+
+.link-mini {
+  color: $c-primary;
+  font-size: $font-tag;
+}
+
+.dev-id-list {
+  max-height: 520rpx;
+  overflow-y: auto;
+}
+
+.dev-id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  padding: 16rpx 18rpx;
+  border: 1rpx solid $c-border;
+  border-radius: $radius-control;
+  margin-bottom: 10rpx;
+  background: $c-card;
+}
+
+.dev-id-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.dev-id-name {
+  font-size: $font-body;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+
+.dev-role {
+  font-size: 20rpx;
+  padding: 2rpx 10rpx;
+  border-radius: $radius-tag;
+  background: $c-primary-soft;
+  color: $c-primary;
+  font-weight: 500;
+
+  &.employee {
+    background: #eef4ff;
+    color: #2f6bdc;
+  }
+}
+
+.dev-id-enter {
+  color: $c-primary;
+  font-size: $font-tag;
+  flex-shrink: 0;
+}
+
+.dev-divider {
+  height: 1rpx;
+  background: $c-border;
+  margin: 22rpx 0;
 }
 
 .reset-link {

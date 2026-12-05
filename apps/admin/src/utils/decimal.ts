@@ -34,15 +34,26 @@ function numberToPlainString(value: number): string {
   return value.toFixed(SCALE);
 }
 
+/** 带千分位的规范格式（如 "1,200.000" / "-1,234"），仅用于把展示字符串重新喂回运算 */
+const GROUPED_PATTERN = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
+
 /**
  * 把金额解析为「整数千分位」。
+ *
+ * 容错：先识别「严格千分位格式」并去掉逗号，再按普通小数解析。
+ * 这样 formatDecimal3 / sumDecimal3 产出的展示值可以直接参与后续运算，
+ * 避免「1,200.000 被当成非法值 → 返回 null → 界面显示 —」这类问题；
+ * 注意只有符合 3 位分组规律的字符串才会被接受（"1,2" 仍然非法）。
+ *
  * @returns 千分位 BigInt；空值或非法格式返回 null。
  */
 export function toScaled(value: DecimalInput): bigint | null {
   if (value === null || value === undefined) return null;
 
-  const text = typeof value === 'number' ? numberToPlainString(value) : value.trim();
-  if (text === '') return null;
+  const raw = typeof value === 'number' ? numberToPlainString(value) : value.trim();
+  if (raw === '') return null;
+
+  const text = GROUPED_PATTERN.test(raw) ? raw.replace(/,/g, '') : raw;
   if (!DECIMAL_PATTERN.test(text)) return null;
 
   const negative = text.startsWith('-');
@@ -103,13 +114,19 @@ export function formatAmount3(value: DecimalInput, grouping = true): string {
   return text === '-0' ? '0' : text;
 }
 
-/** 金额求和（空值忽略），返回固定 3 位小数字符串；空数组返回 "0.000" */
-export function sumDecimal3(values: readonly DecimalInput[]): string {
+/**
+ * 金额求和（空值忽略），返回固定 3 位小数字符串；空数组返回 "0.000"。
+ * grouping=false 用于「还要继续参与运算」的中间值 —— 带千分位的字符串无法被 toScaled 解析。
+ */
+export function sumDecimal3(
+  values: readonly DecimalInput[],
+  grouping = true,
+): string {
   const total = values.reduce<bigint>((acc, item) => {
     const scaled = toScaled(item);
     return scaled === null ? acc : acc + scaled;
   }, 0n);
-  return scaledToString(total, SCALE, true);
+  return scaledToString(total, SCALE, grouping);
 }
 
 /**
@@ -130,6 +147,47 @@ export function compareDecimal3(left: DecimalInput, right: DecimalInput): -1 | 0
   if (leftScaled < rightScaled) return -1;
   if (leftScaled > rightScaled) return 1;
   return 0;
+}
+
+/**
+ * 除法（用于「整单成本 ÷ 订单件数」求单件分摊）。
+ * 全程 BigInt，四舍五入到 0.001，避免浮点误差；件数缺失/≤0 返回 null。
+ * 返回值**不带千分位**，便于继续参与运算，展示时再交给 formatAmount3。
+ */
+export function divDecimal3(
+  value: DecimalInput,
+  divisor: number | null | undefined,
+): string | null {
+  const scaled = toScaled(value);
+  if (scaled === null) return null;
+  if (divisor === null || divisor === undefined) return null;
+  if (!Number.isFinite(divisor) || divisor <= 0) return null;
+
+  const d = BigInt(Math.trunc(divisor));
+  if (d === 0n) return null;
+
+  const negative = scaled < 0n;
+  const abs = negative ? -scaled : scaled;
+  // round half up：先做 2 倍放大，分子加一个除数，再整除 2d
+  const quotient = (abs * 2n + d) / (2n * d);
+
+  return scaledToString(negative ? -quotient : quotient, SCALE, false);
+}
+
+/**
+ * 乘法（用于「单件毛利 × 件数」求整单参考）。
+ * factor 为件数等整数；缺失/≤0 返回 null。返回值不带千分位。
+ */
+export function mulDecimal3(
+  value: DecimalInput,
+  factor: number | null | undefined,
+): string | null {
+  const scaled = toScaled(value);
+  if (scaled === null) return null;
+  if (factor === null || factor === undefined) return null;
+  if (!Number.isFinite(factor) || factor <= 0) return null;
+
+  return scaledToString(scaled * BigInt(Math.trunc(factor)), SCALE, false);
 }
 
 /** 金额是否为负（用于「负毛利」红色展示） */

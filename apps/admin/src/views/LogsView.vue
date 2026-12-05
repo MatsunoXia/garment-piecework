@@ -114,22 +114,24 @@ const TARGET_TYPES = ['company', 'employee', 'admin', 'workshop', 'style', 'styl
         </div>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr><th>时间</th><th>操作者类型</th><th>操作类型</th><th>对象</th><th>摘要</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td class="hint nowrap">{{ formatDateTime(row.created_at) }}</td>
-            <td><span class="tag tag-gray">{{ statusText(row.operator_type) }}</span></td>
-            <td class="mono">{{ row.action_type }}</td>
-            <td class="mono muted">{{ row.target_type }}</td>
-            <td>{{ row.summary }}</td>
-            <td><button class="btn btn-sm" @click="openDetail(row)">详情</button></td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0"><td colspan="6" class="empty">暂无日志</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr><th>时间</th><th>操作者类型</th><th>操作类型</th><th>对象</th><th>摘要</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td class="hint nowrap">{{ formatDateTime(row.created_at) }}</td>
+              <td><span class="tag tag-gray">{{ statusText(row.operator_type) }}</span></td>
+              <td class="mono">{{ row.action_type }}</td>
+              <td class="mono muted">{{ row.target_type }}</td>
+              <td>{{ row.summary }}</td>
+              <td><button class="btn btn-sm" @click="openDetail(row)">详情</button></td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0"><td colspan="6" class="empty">暂无日志</td></tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="query.page" :page-size="query.pageSize" :total="total" @update:page="load" />
     </div>
 

@@ -89,34 +89,36 @@ async function remove(row: Workshop): Promise<void> {
     </div>
 
     <div class="card">
-      <table class="table">
-        <thead>
-          <tr>
-            <th>车间名称</th>
-            <th class="num">员工数</th>
-            <th class="num">引用款式数</th>
-            <th>状态</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td><strong>{{ row.name }}</strong></td>
-            <td class="num">{{ row.employeeCount }}</td>
-            <td class="num">{{ row.styleCount }}</td>
-            <td><span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span></td>
-            <td>
-              <div class="actions">
-                <button class="btn btn-sm" @click="openEdit(row)">编辑</button>
-                <button class="btn btn-sm btn-danger" @click="remove(row)">删除</button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0">
-            <td colspan="5" class="empty">还没有车间。请先创建车间，再把员工分配到车间。</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>车间名称</th>
+              <th class="num">员工数</th>
+              <th class="num">引用款式数</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td><strong>{{ row.name }}</strong></td>
+              <td class="num">{{ row.employeeCount }}</td>
+              <td class="num">{{ row.styleCount }}</td>
+              <td><span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span></td>
+              <td>
+                <div class="actions">
+                  <button class="btn btn-sm" @click="openEdit(row)">编辑</button>
+                  <button class="btn btn-sm btn-danger" @click="remove(row)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0">
+              <td colspan="5" class="empty">还没有车间。请先创建车间，再把员工分配到车间。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <Modal v-if="modalOpen" :title="editing ? '编辑车间' : '新增车间'" @close="modalOpen = false">

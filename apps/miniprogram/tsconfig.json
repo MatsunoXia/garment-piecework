@@ -11,11 +11,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "lib": ["ESNext", "DOM"],
-    "types": ["@dcloudio/types"],
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["./src/*"]
-    }
+    "types": ["@dcloudio/types"]
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "vite.config.ts"]
 }

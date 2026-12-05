@@ -771,6 +771,8 @@ export class StylesService {
     const reference = buildStyleReference({
       wholeGarmentPrice: basicInfo.wholeGarmentPrice,
       processTotalPrice,
+      // 其他成本是整单金额，必须按件数摊到单件再比较
+      orderQuantity: basicInfo.orderQuantity,
       otherCostAmounts: otherCosts.map((cost) => cost.amount),
     });
 
@@ -831,8 +833,10 @@ export class StylesService {
       ...basicInfo,
       otherCosts,
       otherCostTotal: reference.otherCostTotal,
+      otherCostPerPiece: reference.otherCostPerPiece,
       quoteDiff: reference.quoteDiff,
       referenceMargin: reference.referenceMargin,
+      referenceMarginTotal: reference.referenceMarginTotal,
       basicInfoEnabled,
       otherCostsEnabled,
       stats: {

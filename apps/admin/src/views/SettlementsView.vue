@@ -232,29 +232,31 @@ async function submitBatch(): Promise<void> {
         <div class="hint">本页合计 {{ money(summaryAmount) }}</div>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr><th>结算时间</th><th>员工</th><th>款式</th><th class="num">金额</th><th>方式</th><th>经办人</th><th>报工明细</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td class="hint">{{ formatDateTime(row.settledAt) }}</td>
-            <td><strong>{{ row.employee.name }}</strong><div class="hint">{{ row.employee.employeeNo }}</div></td>
-            <td>{{ row.style.name }}<div class="hint mono">{{ row.style.styleNo }}</div></td>
-            <td class="num mono"><strong>{{ money(row.totalAmount) }}</strong></td>
-            <td>{{ statusText(row.paymentMethod) }}</td>
-            <td>{{ row.operator || '-' }}</td>
-            <td class="num">{{ row.reportCount }}</td>
-            <td>
-              <div class="actions">
-                <router-link class="btn btn-sm" :to="`/settlements/${row.id}`">详情</router-link>
-                <router-link class="btn btn-sm" :to="`/payroll`">工资</router-link>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0"><td colspan="8" class="empty">暂无结算记录</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr><th>结算时间</th><th>员工</th><th>款式</th><th class="num">金额</th><th>方式</th><th>经办人</th><th>报工明细</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td class="hint">{{ formatDateTime(row.settledAt) }}</td>
+              <td><strong>{{ row.employee.name }}</strong><div class="hint">{{ row.employee.employeeNo }}</div></td>
+              <td>{{ row.style.name }}<div class="hint mono">{{ row.style.styleNo }}</div></td>
+              <td class="num mono"><strong>{{ money(row.totalAmount) }}</strong></td>
+              <td>{{ statusText(row.paymentMethod) }}</td>
+              <td>{{ row.operator || '-' }}</td>
+              <td class="num">{{ row.reportCount }}</td>
+              <td>
+                <div class="actions">
+                  <router-link class="btn btn-sm" :to="`/settlements/${row.id}`">详情</router-link>
+                  <router-link class="btn btn-sm" :to="`/payroll`">工资</router-link>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0"><td colspan="8" class="empty">暂无结算记录</td></tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="query.page" :page-size="query.pageSize" :total="total" @update:page="load" />
     </div>
 

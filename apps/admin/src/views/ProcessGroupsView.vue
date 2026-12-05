@@ -83,22 +83,24 @@ async function remove(row: { id: string; name: string; usageCount: number }): Pr
     </div>
 
     <div class="card">
-      <table class="table">
-        <thead><tr><th>分组名称</th><th class="num">引用工序</th><th>操作</th></tr></thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td><strong>{{ row.name }}</strong></td>
-            <td class="num">{{ row.usageCount }}</td>
-            <td>
-              <div class="actions">
-                <button class="btn btn-sm" @click="openEdit(row)">编辑</button>
-                <button class="btn btn-sm btn-danger" @click="remove(row)">删除</button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0"><td colspan="3" class="empty">暂无分组</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>分组名称</th><th class="num">引用工序</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td><strong>{{ row.name }}</strong></td>
+              <td class="num">{{ row.usageCount }}</td>
+              <td>
+                <div class="actions">
+                  <button class="btn btn-sm" @click="openEdit(row)">编辑</button>
+                  <button class="btn btn-sm btn-danger" @click="remove(row)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0"><td colspan="3" class="empty">暂无分组</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <Modal v-if="modalOpen" :title="editing ? '编辑分组' : '新增分组'" @close="modalOpen = false">

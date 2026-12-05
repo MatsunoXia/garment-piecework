@@ -19,6 +19,11 @@ const saving = ref(false);
 
 const isFounder = computed(() => company.value?.isFounder === true);
 
+/** 员工邀请链接：指向小程序「加入公司」页，口令已带在参数里 */
+const employeeInviteLink = computed(() =>
+  invitation.value ? `/pages/login/index?joinCode=${invitation.value.code}` : '',
+);
+
 async function load(): Promise<void> {
   loading.value = true;
   try {
@@ -88,7 +93,7 @@ async function submitPassword(): Promise<void> {
 async function createInvitation(): Promise<void> {
   try {
     const result = await api.createInvitation();
-    toast(`公司NO（员工邀请码）：${result.code}`, 'success');
+    toast(`邀请链接已生成（口令 ${result.code}）`, 'success');
     await load();
   } catch (error) {
     toastError(error);
@@ -96,10 +101,21 @@ async function createInvitation(): Promise<void> {
 }
 
 async function copyCode(): Promise<void> {
+  if (!employeeInviteLink.value) return;
+  try {
+    await navigator.clipboard.writeText(employeeInviteLink.value);
+    toast('邀请链接已复制', 'success');
+  } catch {
+    toast('复制失败，请手动选择文本复制', 'warn');
+  }
+}
+
+/** 复制纯口令（少数场景员工仍可手输） */
+async function copyCodeText(): Promise<void> {
   if (!invitation.value) return;
   try {
     await navigator.clipboard.writeText(invitation.value.code);
-    toast('公司NO已复制', 'success');
+    toast('口令已复制', 'success');
   } catch {
     toast('复制失败，请手动选择文本复制', 'warn');
   }
@@ -107,10 +123,10 @@ async function copyCode(): Promise<void> {
 
 async function disableInvitation(): Promise<void> {
   if (!invitation.value) return;
-  if (!confirmAction('确认停用当前公司NO？停用后员工无法使用该码加入。')) return;
+  if (!confirmAction('确认停用当前邀请？停用后员工无法再用该链接加入。')) return;
   try {
     await api.updateInvitation(invitation.value.id, 'disabled');
-    toast('公司NO已停用', 'success');
+    toast('邀请已停用', 'success');
     await load();
   } catch (error) {
     toastError(error);
@@ -182,24 +198,27 @@ async function disableCompany(): Promise<void> {
 
     <div class="card mt-16">
       <div class="card-head">
-        <h3>公司NO（员工加入用）</h3>
+        <h3>员工邀请链接</h3>
         <div class="toolbar">
-          <button class="btn btn-sm" @click="createInvitation">生成新公司NO</button>
+          <button class="btn btn-sm" @click="createInvitation">重新生成邀请链接</button>
         </div>
       </div>
       <div class="card-body">
-        <div v-if="!invitation" class="muted">暂无公司NO，点击「生成新公司NO」创建。</div>
+        <div v-if="!invitation" class="muted">还没有邀请口令，点击「重新生成邀请链接」创建。</div>
         <template v-else>
-          <div class="invite-code">
-            <span class="mono">{{ invitation.code }}</span>
+          <div class="invite-link" @click="copyCode">
+            <span class="mono">{{ employeeInviteLink }}</span>
             <span class="tag" :class="invitation.status === 'active' && !invitation.isExpired ? 'tag-green' : 'tag-red'">
               {{ invitation.status === 'active' && !invitation.isExpired ? '有效' : '已失效' }}
             </span>
-            <button class="btn btn-sm" @click="copyCode">复制</button>
+          </div>
+          <div class="toolbar mt-8">
+            <button class="btn btn-sm btn-primary" @click="copyCode">复制邀请链接</button>
+            <button class="btn btn-sm" @click="copyCodeText">复制口令</button>
             <button v-if="invitation.status === 'active'" class="btn btn-sm btn-danger" @click="disableInvitation">停用</button>
           </div>
           <p class="hint">
-            员工在小程序首次进入时选择「我是员工」，填写姓名和这串公司NO即可加入。每家公司同时只保留一个有效公司NO。
+            把链接发给员工，对方打开后填写姓名即可加入；停用后链接立即失效。每家公司同时只保留一个有效邀请。
             <span v-if="invitation.expiresAt">有效期至 {{ formatDateTime(invitation.expiresAt) }}。</span>
           </p>
         </template>

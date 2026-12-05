@@ -230,6 +230,12 @@ function clearKeyword(): void {
 <style scoped lang="scss">
 @use '../styles/tokens' as *;
 
+/* 触发器在栅格/弹性布局里必须可收缩，否则长文本会把右侧控件挤出屏幕 */
+.picker {
+  min-width: 0;
+  width: 100%;
+}
+
 .group-row {
   margin-bottom: 8rpx;
 }

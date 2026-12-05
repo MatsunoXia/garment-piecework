@@ -18,10 +18,20 @@ const rebindToken = ref('');
 
 onLoad((options) => {
   if (!getToken()) {
-    uni.reLaunch({ url: '/pages/login/index' });
+    // 邀请链接可能来自未登录的新微信：先回登录页完成微信身份，再回到本页
+    uni.reLaunch({
+      url: options?.adminToken
+        ? `/pages/login/index?adminToken=${encodeURIComponent(String(options.adminToken))}`
+        : '/pages/login/index',
+    });
     return;
   }
   if (options?.mode === 'rebind') mode.value = 'rebind';
+  // 管理员邀请链接：口令直接带过来，无需再粘贴
+  if (options?.adminToken) {
+    invitationToken.value = String(options.adminToken);
+    mode.value = 'invite';
+  }
 });
 
 async function finishLogin(): Promise<void> {
@@ -93,13 +103,13 @@ function back(): void {
     </view>
 
     <view v-if="mode === 'invite'" class="card">
-      <view class="card-title">通过邀请口令成为管理员</view>
+      <view class="card-title">通过邀请加入公司（管理员）</view>
       <view class="alert info">
-        老板或已有管理员在 Web 后台「管理员与邀请」中生成邀请口令后，把口令和姓名填在这里即可加入。
+        打开管理员发的邀请链接会自动带入口令，填写姓名即可加入；口令也可手动粘贴。
       </view>
       <view class="field">
         <view class="field-label">管理员邀请口令</view>
-        <textarea v-model="invitationToken" class="textarea" placeholder="粘贴管理员提供的邀请口令" :adjust-position="true" cursor-spacing="20" />
+        <textarea v-model="invitationToken" class="textarea" placeholder="点邀请链接会自动填入" :adjust-position="true" cursor-spacing="20" />
       </view>
       <view class="field">
         <view class="field-label">你的姓名</view>
@@ -121,7 +131,7 @@ function back(): void {
     </view>
 
     <view class="tip">
-      员工加入公司不需要管理员邀请：返回身份选择，选择「我是员工」，填写姓名和公司NO即可。
+      员工加入公司走「邀请链接」：管理员在公司资料里生成链接/二维码，员工打开后填姓名即可。
     </view>
   </view>
 </template>

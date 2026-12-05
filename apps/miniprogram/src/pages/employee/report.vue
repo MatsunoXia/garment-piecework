@@ -7,11 +7,13 @@ import BottomSheet from '../../components/BottomSheet.vue';
 import PickerSheet from '../../components/PickerSheet.vue';
 import { api } from '../../api';
 import type { BundleOption, ProcessOption, ReportableStyle } from '../../types';
-import { guard } from '../../utils/auth';
+import { getProfile, guard } from '../../utils/auth';
 import { formatMoney, formatQuantity } from '../../utils/money';
 import { confirm, prompt, toast, toastError } from '../../utils/request';
 
 /** 报工页 = 员工端首页：概览 + 搜索 + 可生产款式列表 + 工序/捆号两步选择 */
+
+const profile = getProfile();
 
 interface Overview {
   monthQuantity: number;
@@ -102,16 +104,24 @@ const filteredBundles = computed(() => {
 });
 
 const availableBundles = computed(() => bundles.value.filter((item) => !item.reported));
+/**
+ * 当前筛选结果里「还能报」的捆号 —— 全选的作用域。
+ * 必须基于 filteredBundles：否则搜了「12」再点全选，会把没显示的捆也一起选上。
+ */
+const visibleAvailableBundles = computed(() =>
+  filteredBundles.value.filter((item) => !item.reported),
+);
 const selectedBundles = computed(() =>
   bundles.value.filter((item) => selectedBundleIds.value.includes(item.id)),
 );
 const selectedQuantity = computed(() =>
   selectedBundles.value.reduce((sum, item) => sum + item.quantity, 0),
 );
-const allAvailableSelected = computed(
+/** 当前可见的可报捆是否已被全部选中（决定「全选 / 取消全选」文案） */
+const allVisibleSelected = computed(
   () =>
-    availableBundles.value.length > 0 &&
-    availableBundles.value.every((item) => selectedBundleIds.value.includes(item.id)),
+    visibleAvailableBundles.value.length > 0 &&
+    visibleAvailableBundles.value.every((item) => selectedBundleIds.value.includes(item.id)),
 );
 
 onShow(() => {
@@ -219,12 +229,21 @@ function toggleBundle(bundle: BundleOption): void {
   }
 }
 
+/**
+ * 全选 / 取消全选：只作用于「当前筛选结果中还能报的捆」。
+ * 取消全选也只移除可见的那部分，筛选外已选中的保持不动，避免误清空。
+ */
 function toggleAll(): void {
-  if (allAvailableSelected.value) {
-    selectedBundleIds.value = [];
+  const ids = visibleAvailableBundles.value.map((item) => item.id);
+  if (ids.length === 0) return;
+
+  if (allVisibleSelected.value) {
+    selectedBundleIds.value = selectedBundleIds.value.filter((id) => !ids.includes(id));
     return;
   }
-  selectedBundleIds.value = availableBundles.value.map((item) => item.id);
+
+  const merged = new Set([...selectedBundleIds.value, ...ids]);
+  selectedBundleIds.value = [...merged];
 }
 
 async function dispute(bundle: BundleOption): Promise<void> {
@@ -308,30 +327,17 @@ function clearKeyword(): void {
 <template>
   <view class="page with-nav">
     <view class="page-head">
+      <view class="who">{{ profile?.name || '我的报工' }} · {{ profile?.companyName || '' }}</view>
       <view class="page-title">报工</view>
-      <view class="page-sub">选择款式、工序与捆号，提交后等待管理员审核</view>
     </view>
 
-    <!-- 概览：本月件数 / 待审核 / 未结算 -->
-    <view class="overview">
-      <view class="stat-box">
-        <view class="stat-label">本月件数</view>
-        <view class="stat-value">
-          {{ overviewLoading && !overview ? '—' : formatQuantity(overview?.monthQuantity) }}
-        </view>
-      </view>
-      <view class="stat-box">
-        <view class="stat-label">待审核</view>
-        <view class="stat-value">
-          {{ overviewLoading && !overview ? '—' : (overview?.pendingReports ?? 0) }}
-        </view>
-      </view>
-      <view class="stat-box">
-        <view class="stat-label">未结算</view>
-        <view class="stat-value amount">
-          {{ overviewLoading && !overview ? '—' : `¥${formatMoney(overview?.unsettledAmount)}` }}
-        </view>
-      </view>
+    <!-- 概览压成一行文字，不占大块卡片；明细在「记录」「工资」页 -->
+    <view class="overview-line">
+      <text>本月 {{ overviewLoading && !overview ? '—' : formatQuantity(overview?.monthQuantity) }} 件</text>
+      <text class="dot">·</text>
+      <text>待审核 {{ overviewLoading && !overview ? '—' : (overview?.pendingReports ?? 0) }} 条</text>
+      <text class="dot">·</text>
+      <text>未结算 ¥{{ overviewLoading && !overview ? '—' : formatMoney(overview?.unsettledAmount) }}</text>
     </view>
 
     <view class="search-bar">
@@ -437,10 +443,15 @@ function clearKeyword(): void {
 
       <view class="row between bundle-tools">
         <text class="muted small">
-          {{ availableBundles.length }} 捆可报 / 共 {{ bundles.length }} 捆
+          <template v-if="bundleKeyword.trim()">
+            筛选出 {{ filteredBundles.length }} 捆，其中 {{ visibleAvailableBundles.length }} 捆可报
+          </template>
+          <template v-else>
+            {{ availableBundles.length }} 捆可报 / 共 {{ bundles.length }} 捆
+          </template>
         </text>
-        <text class="link" @click="toggleAll">
-          {{ allAvailableSelected ? '取消全选' : '全选可报捆号' }}
+        <text v-if="visibleAvailableBundles.length > 0" class="link" @click="toggleAll">
+          {{ allVisibleSelected ? '取消全选' : `全选可报（${visibleAvailableBundles.length}）` }}
         </text>
       </view>
 
@@ -498,15 +509,27 @@ function clearKeyword(): void {
 <style scoped lang="scss">
 @use '../../styles/tokens' as *;
 
-.overview {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 16rpx;
-  margin-bottom: 20rpx;
+.who {
+  font-size: $font-tag;
+  color: $c-text-sub;
+  margin-bottom: 4rpx;
+}
 
-  .stat-value {
-    font-size: 34rpx;
-  }
+/* 概览：一行文字，弱化权重，不抢主操作 */
+.overview-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-bottom: 20rpx;
+  padding: 0 4rpx;
+  font-size: $font-tag;
+  color: $c-text-sub;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-line .dot {
+  color: $c-border;
 }
 
 .style-card {

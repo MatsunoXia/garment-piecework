@@ -88,6 +88,16 @@ page {
   justify-content: space-between;
 }
 
+/**
+ * 微信/uni 的 button 默认带 margin-left/right: auto，
+ * 放进 space-between 行里时 auto 外边距会吃掉剩余空间，把按钮挤到中间。
+ * 行内按钮统一归零，靠父级的 space-between / flex-end 决定位置。
+ */
+.row.between .btn {
+  margin-left: 0;
+  margin-right: 0;
+}
+
 .right {
   text-align: right;
 }
@@ -164,6 +174,7 @@ page {
   font-size: $font-tag;
   padding: 0 24rpx;
   border-radius: $radius-tag;
+  margin-right: 0;
 }
 
 .btn.disabled,
@@ -178,6 +189,26 @@ page {
 
   .btn {
     flex: 1;
+  }
+}
+
+// ---------- 行内操作（编辑 / 删除 / 改价…）----------
+// 统一靠右、按内容宽度排布；不再每个按钮撑满半行居中。
+// 例外：需要等宽主操作时，页面内用 `.actions .btn { flex: 1 }` 覆盖。
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 16rpx;
+
+  .btn {
+    width: auto;
+    flex: 0 0 auto;
+    min-width: 132rpx;
+    /* 微信 button 默认 margin-left/right:auto，会把按钮推到两侧，这里归零才能真正靠右成组 */
+    margin-left: 0;
+    margin-right: 0;
   }
 }
 
@@ -243,6 +274,8 @@ page {
   font-size: $font-body;
   color: $c-text;
   box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
 }
 
 .picker-box {
@@ -391,6 +424,7 @@ page {
   .btn {
     display: inline-flex;
     width: 240rpx;
+    margin-right: 0;
   }
 }
 
@@ -495,7 +529,7 @@ page {
 .bottom-nav .nav-item {
   flex: 1;
   text-align: center;
-  padding: 16rpx 0 12rpx;
+  padding: 12rpx 0 10rpx;
   font-size: $font-tag;
   color: $c-text-sub;
 }
@@ -505,10 +539,12 @@ page {
   font-weight: 600;
 }
 
-.nav-dot {
-  font-size: 32rpx;
-  line-height: 1.2;
-  display: block;
+// 图标容器：固定高度，保证各图标基线一致（uni-icons 为字体图标）
+.nav-icon {
+  height: 44rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .with-nav {

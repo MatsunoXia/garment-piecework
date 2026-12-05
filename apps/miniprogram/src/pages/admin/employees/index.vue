@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 
 import { api } from '../../../api';
@@ -10,10 +10,23 @@ import { confirm, toast, toastError } from '../../../utils/request';
 
 const rows = ref<AdminEmployee[]>([]);
 const workshops = ref<WorkshopRow[]>([]);
+/** rawKeyword 为输入值，keyword 为防抖后参与查询的值 */
+const rawKeyword = ref('');
 const keyword = ref('');
 const status = ref<'' | 'active' | 'disabled'>('');
 const loading = ref(false);
 const loadError = ref('');
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 实时查询：输入 300ms 后自动加载，与款式/审核页保持一致 */
+watch(rawKeyword, (value) => {
+  if (searchTimer !== null) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    keyword.value = value.trim();
+    void load();
+    searchTimer = null;
+  }, 300);
+});
 
 const createOpen = ref(false);
 const form = reactive({ name: '', remark: '', workshopIds: [] as string[] });
@@ -136,12 +149,11 @@ function detail(id: string): void {
     <view class="card">
       <view class="row" style="gap: 12rpx">
         <input
-          v-model="keyword"
+          v-model="rawKeyword"
           class="input"
-          style="flex: 1"
-          placeholder="姓名 / 编号"
+          style="flex: 1; min-width: 0"
+          placeholder="搜索姓名 / 编号"
           confirm-type="search"
-          @confirm="load"
         />
         <picker :range="statusLabels" range-key="label" :value="statusIndex" @change="onStatusChange">
           <view class="picker-box" style="min-width: 180rpx">
@@ -149,7 +161,6 @@ function detail(id: string): void {
             <text class="picker-arrow">›</text>
           </view>
         </picker>
-        <button class="btn sm" @click="load">查询</button>
       </view>
     </view>
 

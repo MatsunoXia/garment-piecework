@@ -270,72 +270,74 @@ async function submitCreate(): Promise<void> {
         </div>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>款式</th>
-            <th>状态</th>
-            <th>生产范围</th>
-            <th>客户公司</th>
-            <th class="num">订单件数</th>
-            <th class="num">整件报价</th>
-            <th>预计交期</th>
-            <th class="num">工序</th>
-            <th class="num">捆号</th>
-            <th class="num">待审核</th>
-            <th class="num">已结算</th>
-            <th>创建时间</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td>
-              <div class="mono hint">{{ row.styleNo }}</div>
-              <strong>{{ row.name }}</strong>
-              <span v-if="row.hasZeroPrice" class="tag tag-orange" style="margin-left: 6px">有 0 元工价</span>
-              <span v-if="row.hasUnpriced" class="tag tag-orange" style="margin-left: 6px">未定价 {{ row.unpricedCount }}</span>
-            </td>
-            <td><span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span></td>
-            <td>
-              <span v-if="row.productionScope === 'all'" class="tag tag-gray">全公司</span>
-              <span v-else class="tag tag-blue">指定车间（{{ row.workshopCount }}）</span>
-            </td>
-            <td>
-              <span v-if="row.customerName">{{ row.customerName }}</span>
-              <span v-else class="muted">未填写</span>
-            </td>
-            <td class="num mono">
-              <span v-if="row.orderQuantity !== null">{{ formatQuantity(row.orderQuantity) }}</span>
-              <span v-else class="muted">—</span>
-            </td>
-            <td class="num mono">
-              <span v-if="row.wholeGarmentPrice !== null">¥{{ formatAmount3(row.wholeGarmentPrice) }}</span>
-              <span v-else class="muted">未填写</span>
-            </td>
-            <td class="mono">
-              <span v-if="row.expectedDeliveryDate">{{ formatIsoDate(row.expectedDeliveryDate) }}</span>
-              <span v-else class="muted">—</span>
-            </td>
-            <td class="num">{{ row.processCount }}</td>
-            <td class="num">{{ row.bundleCount }}</td>
-            <td class="num">
-              <span :class="{ 'tag tag-orange': row.pendingReportCount > 0, muted: row.pendingReportCount === 0 }">
-                {{ row.pendingReportCount }}
-              </span>
-            </td>
-            <td class="num">{{ row.settlementCount }}</td>
-            <td class="hint">{{ formatDate(row.createdAt) }}</td>
-            <td><button class="btn btn-sm" @click="router.push(`/styles/${row.id}`)">详情</button></td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0">
-            <td colspan="13" class="empty">还没有款式。点击「新建款式」开始录入生产任务。</td>
-          </tr>
-          <tr v-if="loading && rows.length === 0">
-            <td colspan="13" class="empty">加载中…</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>款式</th>
+              <th>状态</th>
+              <th>生产范围</th>
+              <th>客户公司</th>
+              <th class="num">订单件数</th>
+              <th class="num">整件报价</th>
+              <th>预计交期</th>
+              <th class="num">工序</th>
+              <th class="num">捆号</th>
+              <th class="num">待审核</th>
+              <th class="num">已结算</th>
+              <th>创建时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td>
+                <div class="mono hint">{{ row.styleNo }}</div>
+                <strong>{{ row.name }}</strong>
+                <span v-if="row.hasZeroPrice" class="tag tag-orange" style="margin-left: 6px">有 0 元工价</span>
+                <span v-if="row.hasUnpriced" class="tag tag-orange" style="margin-left: 6px">未定价 {{ row.unpricedCount }}</span>
+              </td>
+              <td><span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span></td>
+              <td>
+                <span v-if="row.productionScope === 'all'" class="tag tag-gray">全公司</span>
+                <span v-else class="tag tag-blue">指定车间（{{ row.workshopCount }}）</span>
+              </td>
+              <td>
+                <span v-if="row.customerName">{{ row.customerName }}</span>
+                <span v-else class="muted">未填写</span>
+              </td>
+              <td class="num mono">
+                <span v-if="row.orderQuantity !== null">{{ formatQuantity(row.orderQuantity) }}</span>
+                <span v-else class="muted">—</span>
+              </td>
+              <td class="num mono">
+                <span v-if="row.wholeGarmentPrice !== null">¥{{ formatAmount3(row.wholeGarmentPrice) }}</span>
+                <span v-else class="muted">未填写</span>
+              </td>
+              <td class="mono">
+                <span v-if="row.expectedDeliveryDate">{{ formatIsoDate(row.expectedDeliveryDate) }}</span>
+                <span v-else class="muted">—</span>
+              </td>
+              <td class="num">{{ row.processCount }}</td>
+              <td class="num">{{ row.bundleCount }}</td>
+              <td class="num">
+                <span :class="{ 'tag tag-orange': row.pendingReportCount > 0, muted: row.pendingReportCount === 0 }">
+                  {{ row.pendingReportCount }}
+                </span>
+              </td>
+              <td class="num">{{ row.settlementCount }}</td>
+              <td class="hint">{{ formatDate(row.createdAt) }}</td>
+              <td><button class="btn btn-sm" @click="router.push(`/styles/${row.id}`)">详情</button></td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0">
+              <td colspan="13" class="empty">还没有款式。点击「新建款式」开始录入生产任务。</td>
+            </tr>
+            <tr v-if="loading && rows.length === 0">
+              <td colspan="13" class="empty">加载中…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="query.page" :page-size="query.pageSize" :total="total" @update:page="load" />
     </div>
 
@@ -441,51 +443,53 @@ async function submitCreate(): Promise<void> {
 
       <div class="field">
         <label>工序与工价</label>
-        <table class="table">
-          <thead>
-            <tr>
-              <th>工序名称</th>
-              <th style="width: 130px">单价（元）</th>
-              <th style="width: 60px"></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(process, index) in form.processes" :key="index">
-              <td><input v-model="process.name" class="input" maxlength="100" /></td>
-              <td><input v-model="process.unitPrice" class="input mono" inputmode="decimal" /></td>
-              <td><button class="btn btn-sm btn-danger" type="button" @click="removeProcess(index)">删</button></td>
-            </tr>
-            <tr v-if="form.processes.length === 0">
-              <td colspan="3" class="empty">还没有工序，可以先创建款式再补录工价</td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colspan="3">
-                <div class="summary-row">
-                  <span class="summary-item">
-                    <span>工序总价</span>
-                    <b class="mono">¥{{ processTotalText }}</b>
-                  </span>
-                  <span class="summary-item">
-                    <span>整件报价</span>
-                    <b class="mono">{{ quoteFixedText === null ? '—' : `¥${quoteFixedText}` }}</b>
-                  </span>
-                  <span class="summary-item">
-                    <span>差额</span>
-                    <b class="mono" :class="{ neg: quoteDiff !== null && isNegativeDecimal(quoteDiff) }">
-                      {{ quoteDiff === null ? '—' : `¥${quoteDiff}` }}
-                    </b>
-                  </span>
-                  <span class="summary-item">
-                    <span>未定价</span>
-                    <b class="mono">{{ unpricedCount }} 道</b>
-                  </span>
-                </div>
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>工序名称</th>
+                <th style="width: 130px">单价（元）</th>
+                <th style="width: 60px"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(process, index) in form.processes" :key="index">
+                <td><input v-model="process.name" class="input" maxlength="100" /></td>
+                <td><input v-model="process.unitPrice" class="input mono" inputmode="decimal" /></td>
+                <td><button class="btn btn-sm btn-danger" type="button" @click="removeProcess(index)">删</button></td>
+              </tr>
+              <tr v-if="form.processes.length === 0">
+                <td colspan="3" class="empty">还没有工序，可以先创建款式再补录工价</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3">
+                  <div class="summary-row">
+                    <span class="summary-item">
+                      <span>工序总价</span>
+                      <b class="mono">¥{{ processTotalText }}</b>
+                    </span>
+                    <span class="summary-item">
+                      <span>整件报价</span>
+                      <b class="mono">{{ quoteFixedText === null ? '—' : `¥${quoteFixedText}` }}</b>
+                    </span>
+                    <span class="summary-item">
+                      <span>差额</span>
+                      <b class="mono" :class="{ neg: quoteDiff !== null && isNegativeDecimal(quoteDiff) }">
+                        {{ quoteDiff === null ? '—' : `¥${quoteDiff}` }}
+                      </b>
+                    </span>
+                    <span class="summary-item">
+                      <span>未定价</span>
+                      <b class="mono">{{ unpricedCount }} 道</b>
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
         <button class="btn btn-sm mt-12" type="button" @click="addProcess">+ 添加工序</button>
       </div>
 

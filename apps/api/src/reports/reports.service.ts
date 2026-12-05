@@ -844,6 +844,18 @@ export class ReportsService {
       );
     }
 
+    /**
+     * 员工只能撤回自己还没被审核通过的报工（待审核 / 已驳回）。
+     * 已通过（approved）的报工已计入工资统计，删除会直接影响工资口径，
+     * 因此必须由管理员在审核/报工管理里处理，不能由员工自行抹掉。
+     */
+    if (user.role === 'employee' && report.status === 'approved') {
+      throw BusinessException.conflict(
+        'REPORT_APPROVED_LOCKED',
+        '该报工已审核通过并计入工资，员工不能自行删除。如有错误请联系管理员处理。',
+      );
+    }
+
     await this.prisma.$transaction(async (tx) => {
       const terminated = await tx.report_disputes.updateMany({
         where: { company_id: companyId, report_id: report.id, status: 'pending' },

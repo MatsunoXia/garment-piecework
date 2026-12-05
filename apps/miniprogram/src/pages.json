@@ -69,7 +69,7 @@
     },
     {
       "path": "pages/admin/company/index",
-      "style": { "navigationBarTitleText": "我的与公司" }
+      "style": { "navigationBarTitleText": "我的" }
     },
     {
       "path": "pages/admin/groups/index",
@@ -101,5 +101,11 @@
     "navigationBarTitleText": "计件工资",
     "navigationBarBackgroundColor": "#167D75",
     "backgroundColor": "#F4F6F5"
+  },
+  "easycom": {
+    "autoscan": true,
+    "custom": {
+      "^uni-(.*)": "@dcloudio/uni-ui/lib/uni-$1/uni-$1.vue"
+    }
   }
 }

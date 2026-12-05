@@ -25,10 +25,12 @@ import {
 } from '../ui';
 import {
   compareDecimal3,
+  divDecimal3,
   formatAmount3,
   formatDecimal3,
   formatQuantity,
   isNegativeDecimal,
+  mulDecimal3,
   OTHER_COST_LIMIT,
   parseMoneyInput,
   parseQuantityInput,
@@ -158,31 +160,59 @@ const canEditCosts = computed(() => canEditQuote.value);
 const basicInfoEnabled = computed(() => detail.value?.basicInfoEnabled ?? false);
 const otherCostsEnabled = computed(() => detail.value?.otherCostsEnabled ?? false);
 
-/** 工序总价（Σ 非 NULL 单价，含 0），固定三位小数 */
+/** 工序总价（Σ 非 NULL 单价，含 0），固定三位小数（展示用，带千分位） */
 const processTotalText = computed(() =>
   formatDecimal3(detail.value?.stats.processTotalPrice ?? '0'),
 );
-/** 其他成本合计（本地实时计算，BigInt 千分位，不用 Number 累加） */
-const otherCostTotalText = computed(() =>
-  sumDecimal3(otherCosts.value.map((cost) => cost.amount)),
+/** 工序总价的「运算用」形式：不带千分位，避免参与计算时被解析器拒绝 */
+const processTotalRaw = computed(() =>
+  formatDecimal3(detail.value?.stats.processTotalPrice ?? '0', false),
 );
+/** 其他成本明细（整单金额） */
+const otherCostAmounts = computed(() => otherCosts.value.map((cost) => cost.amount));
+/** 其他成本合计（展示用，带千分位） */
+const otherCostTotalText = computed(() => sumDecimal3(otherCostAmounts.value));
+/** 其他成本合计的「运算用」形式：不带千分位 */
+const otherCostTotalRaw = computed(() => sumDecimal3(otherCostAmounts.value, false));
 /** 整件报价展示（经营参考/工序汇总统一 3 位小数）：空 → null，由调用方展示 "—" */
 const quoteFixedText = computed(() => {
   const price = detail.value?.wholeGarmentPrice ?? null;
   return price === null ? null : formatDecimal3(price);
 });
-/** 差额 = 报价 − 工序总价；报价空 → null */
+/** 差额 = 报价 − 工序总价（单件口径，不涉及件数）；报价空 → null */
 const quoteDiffText = computed(() =>
-  subDecimal3(detail.value?.wholeGarmentPrice ?? null, detail.value?.stats.processTotalPrice ?? '0'),
+  subDecimal3(detail.value?.wholeGarmentPrice ?? null, processTotalRaw.value),
 );
-/** 报价 − 工序总价 − 成本合计（毛利参考）；报价空 → null */
-const referenceMarginText = computed(() => {
-  const totalCost = sumDecimal3([
-    detail.value?.stats.processTotalPrice ?? '0',
-    otherCostTotalText.value,
-  ]);
-  return subDecimal3(detail.value?.wholeGarmentPrice ?? null, totalCost);
+/** 订单件数：其他成本按它参与整单口径 */
+const orderQuantity = computed(() => detail.value?.orderQuantity ?? null);
+/** 单件分摊的其他成本 = 成本合计 ÷ 订单件数（不带千分位，仅展示用）；件数缺失 → null */
+const otherCostPerPieceRaw = computed(() =>
+  divDecimal3(otherCostTotalRaw.value, orderQuantity.value),
+);
+/**
+ * 整单毛利参考 = (报价 − 工序总价) × 件数 − 其他成本合计。
+ * 只在最后舍入一次：先分摊再乘回会放大除不尽的误差。
+ */
+const referenceMarginTotalRaw = computed(() => {
+  if (quoteDiffText.value === null) return null;
+  const scaledDiff = mulDecimal3(quoteDiffText.value, orderQuantity.value);
+  if (scaledDiff === null) return null;
+  return subDecimal3(scaledDiff, otherCostTotalRaw.value);
 });
+/** 单件毛利参考 = 整单毛利 ÷ 件数（仅展示） */
+const referenceMarginRaw = computed(() =>
+  divDecimal3(referenceMarginTotalRaw.value, orderQuantity.value),
+);
+/** 展示层：单件口径与差额保持 3 位小数（同行对齐），整单金额去尾零 */
+const otherCostPerPieceText = computed(() =>
+  otherCostPerPieceRaw.value === null ? null : formatDecimal3(otherCostPerPieceRaw.value),
+);
+const referenceMarginText = computed(() =>
+  referenceMarginRaw.value === null ? null : formatDecimal3(referenceMarginRaw.value),
+);
+const referenceMarginTotalText = computed(() =>
+  referenceMarginTotalRaw.value === null ? null : formatAmount3(referenceMarginTotalRaw.value),
+);
 /** 报价是否低于工序总价（R-01 警告、R-02 提示） */
 const quoteBelowProcessTotal = computed(
   () =>
@@ -1115,18 +1145,20 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
 
       <div class="card">
         <div class="card-head"><h3>工序工价一览</h3></div>
-        <table class="table">
-          <thead><tr><th>工序</th><th>分组</th><th class="num">单价</th><th>报工历史</th></tr></thead>
-          <tbody>
-            <tr v-for="process in detail.processes" :key="process.id">
-              <td>{{ process.name }}</td>
-              <td class="muted">{{ process.groupName || '—' }}</td>
-              <td class="num mono">{{ process.unitPrice ?? '未定价' }}</td>
-              <td><span v-if="process.hasReported" class="tag tag-green">有</span><span v-else class="muted">无</span></td>
-            </tr>
-            <tr v-if="detail.processes.length === 0"><td colspan="4" class="empty">还没有工序</td></tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>工序</th><th>分组</th><th class="num">单价</th><th>报工历史</th></tr></thead>
+            <tbody>
+              <tr v-for="process in detail.processes" :key="process.id">
+                <td>{{ process.name }}</td>
+                <td class="muted">{{ process.groupName || '—' }}</td>
+                <td class="num mono">{{ process.unitPrice ?? '未定价' }}</td>
+                <td><span v-if="process.hasReported" class="tag tag-green">有</span><span v-else class="muted">无</span></td>
+              </tr>
+              <tr v-if="detail.processes.length === 0"><td colspan="4" class="empty">还没有工序</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -1169,26 +1201,44 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
             </span>
           </div>
           <div class="kv-row">
-            <span>成本合计</span>
+            <span>成本合计（整单）</span>
             <span class="kv-value">
               ¥{{ otherCostTotalText }}
               <span class="hint">（{{ otherCosts.length }} 项）</span>
             </span>
           </div>
           <div class="kv-row">
-            <span>毛利参考</span>
+            <span>整单参考毛利</span>
+            <span
+              class="kv-value"
+              :class="{ neg: referenceMarginTotalText !== null && isNegativeDecimal(referenceMarginTotalText) }"
+            >
+              {{ referenceMarginTotalText === null ? '—' : `¥${referenceMarginTotalText}` }}
+            </span>
+          </div>
+          <div class="kv-row">
+            <span>折合单件毛利</span>
             <span
               class="kv-value"
               :class="{ neg: referenceMarginText !== null && isNegativeDecimal(referenceMarginText) }"
             >
               {{ referenceMarginText === null ? '—' : `¥${referenceMarginText}` }}
+              <span v-if="otherCostPerPieceText !== null" class="hint">
+                （单件其他成本 ¥{{ otherCostPerPieceText }}）
+              </span>
             </span>
           </div>
           <p v-if="detail.wholeGarmentPrice === null" class="hint mt-12">
             报价为空，差额与毛利参考显示「—」。填写整件报价后才能做毛利参考。
           </p>
-          <p v-else-if="referenceMarginText !== null && isNegativeDecimal(referenceMarginText)" class="hint neg mt-12">
-            报价低于总成本（工序总价 + 其他成本），请确认是否为让利单。
+          <p v-else-if="orderQuantity === null" class="hint mt-12">
+            未填订单件数，其他成本无法参与整单核算，毛利参考显示「—」。
+            <button v-if="canEditQuote && basicInfoEnabled" class="btn-link" type="button" @click="openEditStyle">
+              去填写件数
+            </button>
+          </p>
+          <p v-else-if="referenceMarginTotalText !== null && isNegativeDecimal(referenceMarginTotalText)" class="hint neg mt-12">
+            整单毛利为负（报价低于工序+其他成本），请确认是否为让利单。
           </p>
           <p v-if="quoteMissing && canEditQuote && basicInfoEnabled" class="hint mt-12">
             未填写整件报价，无法做毛利参考。
@@ -1220,41 +1270,43 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
         </div>
 
         <template v-else>
-          <table class="table">
-            <thead>
-              <tr><th>名称</th><th class="num">金额</th><th>操作</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="(cost, index) in otherCosts" :key="cost.id">
-                <td>{{ cost.name }}</td>
-                <td class="num mono">¥{{ formatAmount3(cost.amount) }}</td>
-                <td>
-                  <div class="actions">
-                    <button class="btn btn-sm" :disabled="!canEditCosts || index === 0" @click="moveCost(index, -1)">上移</button>
-                    <button
-                      class="btn btn-sm"
-                      :disabled="!canEditCosts || index === otherCosts.length - 1"
-                      @click="moveCost(index, 1)"
-                    >
-                      下移
-                    </button>
-                    <button class="btn btn-sm" :disabled="!canEditCosts" @click="openCostEdit(cost)">编辑</button>
-                    <button class="btn btn-sm btn-danger" :disabled="!canEditCosts" @click="deleteCost(cost)">删除</button>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="otherCosts.length === 0">
-                <td colspan="3" class="empty">还没有其他成本。可记录面料、辅料、外发加工等，仅用于经营参考。</td>
-              </tr>
-            </tbody>
-            <tfoot v-if="otherCosts.length > 0">
-              <tr>
-                <td>成本合计</td>
-                <td class="num mono">¥{{ otherCostTotalText }}</td>
-                <td></td>
-              </tr>
-            </tfoot>
-          </table>
+          <div class="table-scroll">
+            <table class="table">
+              <thead>
+                <tr><th>名称</th><th class="num">金额</th><th>操作</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="(cost, index) in otherCosts" :key="cost.id">
+                  <td>{{ cost.name }}</td>
+                  <td class="num mono">¥{{ formatAmount3(cost.amount) }}</td>
+                  <td>
+                    <div class="actions">
+                      <button class="btn btn-sm" :disabled="!canEditCosts || index === 0" @click="moveCost(index, -1)">上移</button>
+                      <button
+                        class="btn btn-sm"
+                        :disabled="!canEditCosts || index === otherCosts.length - 1"
+                        @click="moveCost(index, 1)"
+                      >
+                        下移
+                      </button>
+                      <button class="btn btn-sm" :disabled="!canEditCosts" @click="openCostEdit(cost)">编辑</button>
+                      <button class="btn btn-sm btn-danger" :disabled="!canEditCosts" @click="deleteCost(cost)">删除</button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="otherCosts.length === 0">
+                  <td colspan="3" class="empty">还没有其他成本。可记录面料、辅料、外发加工等，仅用于经营参考。</td>
+                </tr>
+              </tbody>
+              <tfoot v-if="otherCosts.length > 0">
+                <tr>
+                  <td>成本合计</td>
+                  <td class="num mono">¥{{ otherCostTotalText }}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
           <div class="card-body hint">
             其他成本不写入工资、审核与结算，也不会出现在员工端；单款最多 {{ OTHER_COST_LIMIT }} 条。
             <span v-if="isSettled">已结算款式报价与成本已冻结。</span>
@@ -1274,64 +1326,66 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
           <button class="btn btn-primary btn-sm" :disabled="!isProduction" @click="openProcess">新增工序</button>
         </div>
       </div>
-      <table class="table">
-        <thead>
-          <tr><th>工序名称</th><th>分组</th><th class="num">当前工价</th><th>报工历史</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="process in detail.processes" :key="process.id">
-            <td><strong>{{ process.name }}</strong></td>
-            <td class="muted">{{ process.groupName || '-' }}</td>
-            <td class="num mono">
-              {{ process.unitPrice ?? '未定价' }}
-              <span v-if="process.priceStatus === 'unpriced'" class="tag tag-red" style="margin-left: 6px">未定价</span>
-              <span v-else-if="process.unitPrice === '0.000'" class="tag tag-orange" style="margin-left: 6px">0 元，请确认</span>
-            </td>
-            <td><span v-if="process.hasReported" class="tag tag-green">已有报工</span><span v-else class="muted">无</span></td>
-            <td>
-              <div class="actions">
-                <button class="btn btn-sm" :disabled="!canChangePrice" @click="openPrice(process)">{{ process.unitPrice ? '修改工价' : '补录工价' }}</button>
-                <button class="btn btn-sm" :disabled="!isProduction" @click="renameProcess(process)">改名</button>
-                <button class="btn btn-sm" :disabled="!isProduction" @click="assignGroup(process)">分组</button>
-                <button class="btn btn-sm" :disabled="!isProduction" @click="moveProcess(detail.processes.indexOf(process), -1)">上移</button>
-                <button class="btn btn-sm" :disabled="!isProduction" @click="moveProcess(detail.processes.indexOf(process), 1)">下移</button>
-                <button class="btn btn-sm btn-danger" :disabled="!isProduction" @click="deleteProcess(process)">删除</button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="detail.processes.length === 0"><td colspan="5" class="empty">还没有工序，请先新增</td></tr>
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="5">
-              <div class="summary-row">
-                <span class="summary-item">
-                  <span>工序总价</span>
-                  <b class="mono">¥{{ processTotalText }}</b>
-                </span>
-                <span class="summary-item">
-                  <span>整件报价</span>
-                  <b class="mono" :class="{ muted: detail.wholeGarmentPrice === null }">
-                    {{ detail.wholeGarmentPrice === null ? '—' : `¥${quoteFixedText}` }}
-                  </b>
-                </span>
-                <span class="summary-item">
-                  <span>差额</span>
-                  <b class="mono" :class="{ neg: quoteDiffText !== null && isNegativeDecimal(quoteDiffText) }">
-                    {{ quoteDiffText === null ? '—' : `¥${quoteDiffText}` }}
-                  </b>
-                </span>
-                <span class="summary-item">
-                  <span>未定价</span>
-                  <b class="mono" :class="{ neg: detail.stats.unpricedProcessCount > 0 }">
-                    {{ detail.stats.unpricedProcessCount }} 道
-                  </b>
-                </span>
-              </div>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr><th>工序名称</th><th>分组</th><th class="num">当前工价</th><th>报工历史</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="process in detail.processes" :key="process.id">
+              <td><strong>{{ process.name }}</strong></td>
+              <td class="muted">{{ process.groupName || '-' }}</td>
+              <td class="num mono">
+                {{ process.unitPrice ?? '未定价' }}
+                <span v-if="process.priceStatus === 'unpriced'" class="tag tag-red" style="margin-left: 6px">未定价</span>
+                <span v-else-if="process.unitPrice === '0.000'" class="tag tag-orange" style="margin-left: 6px">0 元，请确认</span>
+              </td>
+              <td><span v-if="process.hasReported" class="tag tag-green">已有报工</span><span v-else class="muted">无</span></td>
+              <td>
+                <div class="actions">
+                  <button class="btn btn-sm" :disabled="!canChangePrice" @click="openPrice(process)">{{ process.unitPrice ? '修改工价' : '补录工价' }}</button>
+                  <button class="btn btn-sm" :disabled="!isProduction" @click="renameProcess(process)">改名</button>
+                  <button class="btn btn-sm" :disabled="!isProduction" @click="assignGroup(process)">分组</button>
+                  <button class="btn btn-sm" :disabled="!isProduction" @click="moveProcess(detail.processes.indexOf(process), -1)">上移</button>
+                  <button class="btn btn-sm" :disabled="!isProduction" @click="moveProcess(detail.processes.indexOf(process), 1)">下移</button>
+                  <button class="btn btn-sm btn-danger" :disabled="!isProduction" @click="deleteProcess(process)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="detail.processes.length === 0"><td colspan="5" class="empty">还没有工序，请先新增</td></tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="5">
+                <div class="summary-row">
+                  <span class="summary-item">
+                    <span>工序总价</span>
+                    <b class="mono">¥{{ processTotalText }}</b>
+                  </span>
+                  <span class="summary-item">
+                    <span>整件报价</span>
+                    <b class="mono" :class="{ muted: detail.wholeGarmentPrice === null }">
+                      {{ detail.wholeGarmentPrice === null ? '—' : `¥${quoteFixedText}` }}
+                    </b>
+                  </span>
+                  <span class="summary-item">
+                    <span>差额</span>
+                    <b class="mono" :class="{ neg: quoteDiffText !== null && isNegativeDecimal(quoteDiffText) }">
+                      {{ quoteDiffText === null ? '—' : `¥${quoteDiffText}` }}
+                    </b>
+                  </span>
+                  <span class="summary-item">
+                    <span>未定价</span>
+                    <b class="mono" :class="{ neg: detail.stats.unpricedProcessCount > 0 }">
+                      {{ detail.stats.unpricedProcessCount }} 道
+                    </b>
+                  </span>
+                </div>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
       <div class="card-body hint">
         单价支持三位小数（如 0.005）。生产中、已完成未结算的款式可改价；已结算、已归档款式禁止改价。改价只影响未结算工资，已结算金额保持不变。
       </div>
@@ -1356,30 +1410,32 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
           <button class="btn btn-sm btn-primary" :disabled="!isProduction" @click="openBundle">新增捆号</button>
         </div>
       </div>
-      <table class="table">
-        <thead>
-          <tr><th>捆号</th><th>码数</th><th class="num">数量</th><th>备注</th><th>报工历史</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="bundle in bundles" :key="bundle.id">
-            <td class="mono">{{ bundle.bundleNo }}</td>
-            <td>{{ bundle.size || '-' }}</td>
-            <td class="num">{{ bundle.quantity }}</td>
-            <td class="muted">{{ bundle.remark || '-' }}</td>
-            <td>
-              <span v-if="bundle.hasReported" class="tag tag-green">已有报工</span>
-              <span v-else class="tag tag-gray">未报工</span>
-            </td>
-            <td>
-              <div class="actions">
-                <button class="btn btn-sm" @click="openEditBundle(bundle)">编辑</button>
-                <button class="btn btn-sm btn-danger" :disabled="bundle.hasReported" @click="deleteBundle(bundle)">删除</button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="bundles.length === 0"><td colspan="6" class="empty">还没有捆号</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr><th>捆号</th><th>码数</th><th class="num">数量</th><th>备注</th><th>报工历史</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="bundle in bundles" :key="bundle.id">
+              <td class="mono">{{ bundle.bundleNo }}</td>
+              <td>{{ bundle.size || '-' }}</td>
+              <td class="num">{{ bundle.quantity }}</td>
+              <td class="muted">{{ bundle.remark || '-' }}</td>
+              <td>
+                <span v-if="bundle.hasReported" class="tag tag-green">已有报工</span>
+                <span v-else class="tag tag-gray">未报工</span>
+              </td>
+              <td>
+                <div class="actions">
+                  <button class="btn btn-sm" @click="openEditBundle(bundle)">编辑</button>
+                  <button class="btn btn-sm btn-danger" :disabled="bundle.hasReported" @click="deleteBundle(bundle)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="bundles.length === 0"><td colspan="6" class="empty">还没有捆号</td></tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="bundleQuery.page" :page-size="bundleQuery.pageSize" :total="bundleTotal" @update:page="loadBundles" />
     </div>
 
@@ -1397,44 +1453,46 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
         </div>
         <button class="btn btn-primary btn-sm" @click="batchApprove">批量通过（{{ selectedReports.length }}）</button>
       </div>
-      <table class="table">
-        <thead>
-          <tr>
-            <th style="width: 36px"><input type="checkbox" @change="toggleAllReports" /></th>
-            <th>工序</th>
-            <th>捆号</th>
-            <th>员工</th>
-            <th>来源</th>
-            <th>报工时间</th>
-            <th>状态</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in reports" :key="row.id">
-            <td><input v-model="selectedReports" type="checkbox" :value="row.id" :disabled="row.status !== 'pending'" /></td>
-            <td><strong>{{ row.process.name }}</strong><div class="hint">{{ row.process.unitPrice ? `¥${row.process.unitPrice}/件` : '未定价' }}</div></td>
-            <td class="mono">{{ row.bundle.bundleNo }} <span class="hint">（{{ row.bundle.quantity }} 件）</span></td>
-            <td>{{ row.employee.name }}<div class="hint">{{ row.employee.employeeNo }}</div></td>
-            <td>{{ statusText(row.source) }}</td>
-            <td class="hint">{{ formatDateTime(row.reportedAt) }}</td>
-            <td>
-              <span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span>
-              <div v-if="row.rejectReason" class="hint">{{ row.rejectReason }}</div>
-            </td>
-            <td>
-              <div class="actions">
-                <template v-if="row.status === 'pending'">
-                  <button class="btn btn-sm btn-primary" @click="approveOne(row)">通过</button>
-                  <button class="btn btn-sm" @click="openReject(row)">驳回</button>
-                </template>
-                <button class="btn btn-sm btn-danger" @click="deleteReport(row)">删除</button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="reports.length === 0"><td colspan="8" class="empty">没有符合条件的报工</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th style="width: 36px"><input type="checkbox" @change="toggleAllReports" /></th>
+              <th>工序</th>
+              <th>捆号</th>
+              <th>员工</th>
+              <th>来源</th>
+              <th>报工时间</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in reports" :key="row.id">
+              <td><input v-model="selectedReports" type="checkbox" :value="row.id" :disabled="row.status !== 'pending'" /></td>
+              <td><strong>{{ row.process.name }}</strong><div class="hint">{{ row.process.unitPrice ? `¥${row.process.unitPrice}/件` : '未定价' }}</div></td>
+              <td class="mono">{{ row.bundle.bundleNo }} <span class="hint">（{{ row.bundle.quantity }} 件）</span></td>
+              <td>{{ row.employee.name }}<div class="hint">{{ row.employee.employeeNo }}</div></td>
+              <td>{{ statusText(row.source) }}</td>
+              <td class="hint">{{ formatDateTime(row.reportedAt) }}</td>
+              <td>
+                <span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span>
+                <div v-if="row.rejectReason" class="hint">{{ row.rejectReason }}</div>
+              </td>
+              <td>
+                <div class="actions">
+                  <template v-if="row.status === 'pending'">
+                    <button class="btn btn-sm btn-primary" @click="approveOne(row)">通过</button>
+                    <button class="btn btn-sm" @click="openReject(row)">驳回</button>
+                  </template>
+                  <button class="btn btn-sm btn-danger" @click="deleteReport(row)">删除</button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="reports.length === 0"><td colspan="8" class="empty">没有符合条件的报工</td></tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="reportQuery.page" :page-size="reportQuery.pageSize" :total="reportTotal" @update:page="loadReports" />
     </div>
 
@@ -1447,33 +1505,35 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
           <button class="btn btn-sm" @click="loadPayroll">查询</button>
         </div>
       </div>
-      <table class="table">
-        <thead>
-          <tr><th>员工</th><th class="num">计件数量</th><th class="num">应发金额</th><th>结算状态</th><th class="num">系统结算金额</th><th class="num">差额</th><th>操作</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in payroll" :key="row.employeeId">
-            <td><strong>{{ row.name }}</strong><div class="hint">{{ row.employeeNo }}</div></td>
-            <td class="num">{{ row.quantity }}</td>
-            <td class="num mono"><strong>{{ money(row.amount) }}</strong></td>
-            <td>
-              <span v-if="row.settled" class="tag tag-green">已结算</span>
-              <span v-else class="tag tag-orange">待结算</span>
-              <div v-if="row.settledAt" class="hint">{{ formatDateTime(row.settledAt) }}</div>
-            </td>
-            <td class="num mono">{{ row.settledAmount ? money(row.settledAmount) : '-' }}</td>
-            <td class="num mono">{{ row.difference ?? '-' }}</td>
-            <td>
-              <div class="actions">
-                <button class="btn btn-sm" @click="openPayrollDetail(row)">明细</button>
-                <button v-if="!row.settled" class="btn btn-sm btn-primary" @click="openSettle(row)">结算</button>
-                <router-link v-else-if="row.settlementId" class="btn btn-sm" :to="`/settlements/${row.settlementId}`">结算单</router-link>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="payroll.length === 0"><td colspan="7" class="empty">暂无已审核通过的报工</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr><th>员工</th><th class="num">计件数量</th><th class="num">应发金额</th><th>结算状态</th><th class="num">系统结算金额</th><th class="num">差额</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in payroll" :key="row.employeeId">
+              <td><strong>{{ row.name }}</strong><div class="hint">{{ row.employeeNo }}</div></td>
+              <td class="num">{{ row.quantity }}</td>
+              <td class="num mono"><strong>{{ money(row.amount) }}</strong></td>
+              <td>
+                <span v-if="row.settled" class="tag tag-green">已结算</span>
+                <span v-else class="tag tag-orange">待结算</span>
+                <div v-if="row.settledAt" class="hint">{{ formatDateTime(row.settledAt) }}</div>
+              </td>
+              <td class="num mono">{{ row.settledAmount ? money(row.settledAmount) : '-' }}</td>
+              <td class="num mono">{{ row.difference ?? '-' }}</td>
+              <td>
+                <div class="actions">
+                  <button class="btn btn-sm" @click="openPayrollDetail(row)">明细</button>
+                  <button v-if="!row.settled" class="btn btn-sm btn-primary" @click="openSettle(row)">结算</button>
+                  <router-link v-else-if="row.settlementId" class="btn btn-sm" :to="`/settlements/${row.settlementId}`">结算单</router-link>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="payroll.length === 0"><td colspan="7" class="empty">暂无已审核通过的报工</td></tr>
+          </tbody>
+        </table>
+      </div>
       <div class="card-body hint">
         结算单位是「员工 + 款式」，只统计审核通过的报工，金额由后端使用 Decimal 精确计算。
       </div>
@@ -1635,16 +1695,18 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
             {{ processBatchPreview.errors.length }} 个错误
           </span>
         </div>
-        <table class="table">
-          <thead><tr><th>行号</th><th>工序</th><th class="num">单价</th></tr></thead>
-          <tbody>
-            <tr v-for="item in processBatchPreview.items" :key="item.lineNo">
-              <td>{{ item.lineNo }}</td>
-              <td>{{ item.name }}</td>
-              <td class="num mono">{{ item.unitPrice ?? '未定价' }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>行号</th><th>工序</th><th class="num">单价</th></tr></thead>
+            <tbody>
+              <tr v-for="item in processBatchPreview.items" :key="item.lineNo">
+                <td>{{ item.lineNo }}</td>
+                <td>{{ item.name }}</td>
+                <td class="num mono">{{ item.unitPrice ?? '未定价' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div v-for="err in processBatchPreview.errors" :key="`${err.lineNo}-${err.message}`" class="error-text">
           第 {{ err.lineNo }} 行：{{ err.message }}
         </div>
@@ -1704,17 +1766,19 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
             {{ batchPreview.errors.length }} 个错误
           </span>
         </div>
-        <table class="table">
-          <thead><tr><th>行号</th><th>预计捆号</th><th>码数</th><th class="num">件数</th></tr></thead>
-          <tbody>
-            <tr v-for="item in batchPreview.items" :key="`${item.lineNo}-${item.proposedBundleNo}`">
-              <td>{{ item.lineNo }}</td>
-              <td class="mono">#{{ item.proposedBundleNo }}</td>
-              <td>{{ item.size || '均码' }}</td>
-              <td class="num">{{ item.quantity }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>行号</th><th>预计捆号</th><th>码数</th><th class="num">件数</th></tr></thead>
+            <tbody>
+              <tr v-for="item in batchPreview.items" :key="`${item.lineNo}-${item.proposedBundleNo}`">
+                <td>{{ item.lineNo }}</td>
+                <td class="mono">#{{ item.proposedBundleNo }}</td>
+                <td>{{ item.size || '均码' }}</td>
+                <td class="num">{{ item.quantity }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <div v-for="err in batchPreview.errors" :key="`${err.lineNo}-${err.message}`" class="error-text">
           第 {{ err.lineNo }} 行：{{ err.message }}
         </div>
@@ -1741,22 +1805,24 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
           <span class="tag tag-green" style="margin-left: 6px">可导入 {{ importInfo.validCount }}</span>
           <span class="tag tag-red" style="margin-left: 6px">错误 {{ importInfo.invalidCount }}</span>
         </div>
-        <table class="table">
-          <thead><tr><th>行号</th><th>捆号</th><th>码数</th><th class="num">数量</th><th>备注</th><th>校验</th></tr></thead>
-          <tbody>
-            <tr v-for="row in importRows" :key="row.lineNo">
-              <td class="mono">{{ row.lineNo }}</td>
-              <td class="mono">{{ row.bundleNo ?? '自动' }}</td>
-              <td>{{ row.size || '-' }}</td>
-              <td class="num">{{ row.quantity ?? '-' }}</td>
-              <td class="muted">{{ row.remark || '-' }}</td>
-              <td>
-                <span v-if="row.valid" class="tag tag-green">通过</span>
-                <span v-else class="tag tag-red">{{ row.errors.join('；') }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>行号</th><th>捆号</th><th>码数</th><th class="num">数量</th><th>备注</th><th>校验</th></tr></thead>
+            <tbody>
+              <tr v-for="row in importRows" :key="row.lineNo">
+                <td class="mono">{{ row.lineNo }}</td>
+                <td class="mono">{{ row.bundleNo ?? '自动' }}</td>
+                <td>{{ row.size || '-' }}</td>
+                <td class="num">{{ row.quantity ?? '-' }}</td>
+                <td class="muted">{{ row.remark || '-' }}</td>
+                <td>
+                  <span v-if="row.valid" class="tag tag-green">通过</span>
+                  <span v-else class="tag tag-red">{{ row.errors.join('；') }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </template>
       <template #footer>
         <button class="btn" @click="importOpen = false">取消</button>
@@ -1831,32 +1897,36 @@ async function openPayrollDetail(row: PayrollSummary): Promise<void> {
         合计 {{ payrollDetail.totalQuantity }} 件 / <strong>{{ money(payrollDetail.totalAmount) }}</strong>
       </div>
       <h4 style="margin: 4px 0 8px">工序汇总</h4>
-      <table class="table">
-        <thead><tr><th>工序</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th></tr></thead>
-        <tbody>
-          <tr v-for="process in payrollDetail.processes" :key="process.styleProcessId">
-            <td>{{ process.processName }}</td>
-            <td class="num">{{ process.quantity }}</td>
-            <td class="num mono">{{ process.unitPrice ?? '未定价' }}</td>
-            <td class="num mono">{{ process.amount }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>工序</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th></tr></thead>
+          <tbody>
+            <tr v-for="process in payrollDetail.processes" :key="process.styleProcessId">
+              <td>{{ process.processName }}</td>
+              <td class="num">{{ process.quantity }}</td>
+              <td class="num mono">{{ process.unitPrice ?? '未定价' }}</td>
+              <td class="num mono">{{ process.amount }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <h4 style="margin: 18px 0 8px">报工明细</h4>
-      <table class="table">
-        <thead><tr><th>工序</th><th>捆号</th><th>码数</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th><th>报工时间</th></tr></thead>
-        <tbody>
-          <tr v-for="report in payrollDetail.reports" :key="report.reportId">
-            <td>{{ report.processName }}</td>
-            <td class="mono">{{ report.bundleNo }}</td>
-            <td>{{ report.size || '-' }}</td>
-            <td class="num">{{ report.quantity }}</td>
-            <td class="num mono">{{ report.unitPrice }}</td>
-            <td class="num mono">{{ report.amount }}</td>
-            <td class="hint">{{ formatDateTime(report.reportedAt) }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>工序</th><th>捆号</th><th>码数</th><th class="num">数量</th><th class="num">单价</th><th class="num">金额</th><th>报工时间</th></tr></thead>
+          <tbody>
+            <tr v-for="report in payrollDetail.reports" :key="report.reportId">
+              <td>{{ report.processName }}</td>
+              <td class="mono">{{ report.bundleNo }}</td>
+              <td>{{ report.size || '-' }}</td>
+              <td class="num">{{ report.quantity }}</td>
+              <td class="num mono">{{ report.unitPrice }}</td>
+              <td class="num mono">{{ report.amount }}</td>
+              <td class="hint">{{ formatDateTime(report.reportedAt) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <div v-if="payrollDetail.settlement" class="alert alert-warn mt-16">
         已结算金额 ¥{{ payrollDetail.settlement.totalAmount }}，与当前工价计算金额差额 ¥{{ payrollDetail.settlement.difference }}。
       </div>

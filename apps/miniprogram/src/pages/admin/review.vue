@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 
 import { api } from '../../api';
@@ -25,6 +25,8 @@ interface ReportRow {
 const ALL = '';
 
 const status = ref<'' | 'pending' | 'approved' | 'rejected'>('pending');
+/** rawKeyword 为输入框值，keyword 为防抖后参与查询的值 */
+const rawKeyword = ref('');
 const keyword = ref('');
 const styleId = ref(ALL);
 const styleProcessId = ref(ALL);
@@ -44,6 +46,13 @@ const total = ref(0);
 const loading = ref(false);
 const loadError = ref('');
 const submitting = ref(false);
+/** 全公司待审核条数（与当前筛选无关，用于顶部提示与页签徽标） */
+const pendingTotal = ref(0);
+/** 高级筛选默认收起，优先露出待审列表 */
+const filtersOpen = ref(false);
+
+/** 搜索防抖定时器 */
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const selectedStyle = computed(() => styles.value.find((item) => item.id === styleId.value) ?? null);
 const selectedProcess = computed(() => processes.value.find((item) => item.id === styleProcessId.value) ?? null);
@@ -155,6 +164,20 @@ async function load(reset = false): Promise<void> {
     rows.value = reset ? result.items : [...rows.value, ...result.items];
     total.value = result.total;
     if (reset) selected.value = [];
+
+    // 待审核总量：当前就在待审核且无筛选时直接复用结果，否则单独取一次
+    if (status.value === 'pending' && reset && !keyword.value.trim() && !styleId.value && !styleProcessId.value && !employeeId.value && !dateFrom.value && !dateTo.value) {
+      pendingTotal.value = result.total;
+    } else {
+      api
+        .adminReports({ page: 1, pageSize: 1, status: 'pending' })
+        .then((pending) => {
+          pendingTotal.value = pending.total;
+        })
+        .catch(() => {
+          // 顶部计数为增强信息，失败不影响审核
+        });
+    }
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : '加载报工失败';
     toastError(error);
@@ -188,6 +211,7 @@ async function onDateChange(field: 'from' | 'to', event: { detail: { value: stri
 }
 
 async function resetFilters(): Promise<void> {
+  rawKeyword.value = '';
   keyword.value = '';
   styleId.value = ALL;
   styleProcessId.value = ALL;
@@ -197,6 +221,16 @@ async function resetFilters(): Promise<void> {
   processes.value = [];
   await load(true);
 }
+
+/** 实时查询：输入 300ms 后自动加载，不再需要「查询」按钮 */
+watch(rawKeyword, (value) => {
+  if (searchTimer !== null) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    keyword.value = value.trim();
+    void load(true);
+    searchTimer = null;
+  }, 300);
+});
 
 function switchStatus(next: typeof status.value): void {
   status.value = next;
@@ -289,20 +323,32 @@ async function remove(row: ReportRow): Promise<void> {
 
 <template>
   <view class="page with-nav">
+    <view class="page-head">
+      <view class="page-title">报工审核</view>
+      <view class="page-sub">
+        <text v-if="pendingTotal > 0" class="pending-strong">待审核 {{ pendingTotal }} 条</text>
+        <text v-else>暂无待审核报工</text>
+      </view>
+    </view>
+
     <view class="card filters">
-      <view class="row" style="gap: 10rpx; margin-bottom: 14rpx">
+      <view class="row" style="gap: 10rpx">
         <input
-          v-model="keyword"
+          v-model="rawKeyword"
           class="input"
-          style="flex: 1"
-          placeholder="员工 / 款式关键字"
+          style="flex: 1; min-width: 0"
+          placeholder="搜索员工 / 款式"
           confirm-type="search"
-          @confirm="load(true)"
         />
-        <button class="btn sm" @click="load(true)">查询</button>
+        <text v-if="rawKeyword" class="search-clear" @click="rawKeyword = ''">清除</text>
       </view>
 
-      <view class="filter-grid">
+      <view class="filter-toggle" @click="filtersOpen = !filtersOpen">
+        <text>{{ filtersOpen ? '收起筛选' : '款式 / 工序 / 员工 / 日期筛选' }}</text>
+        <text class="filter-arrow" :class="{ open: filtersOpen }">›</text>
+      </view>
+
+      <view v-if="filtersOpen" class="filter-grid">
         <PickerSheet
           :model-value="styleId"
           :items="styleItems"
@@ -477,10 +523,47 @@ async function remove(row: ReportRow): Promise<void> {
   padding: 20rpx;
 }
 
+.pending-strong {
+  color: $c-warning;
+  font-weight: 600;
+}
+
+/* 高级筛选折叠入口：一行文字 + 箭头，不占高度 */
+.filter-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  padding: 8rpx 4rpx;
+  font-size: $font-tag;
+  color: $c-text-sub;
+}
+
+.filter-arrow {
+  font-size: 28rpx;
+  transition: transform 0.15s ease;
+}
+
+.filter-arrow.open {
+  transform: rotate(90deg);
+}
+
 .filter-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12rpx;
+  margin-top: 14rpx;
+}
+
+/* 栅格子项必须可收缩：否则选中长款式名会把右侧工序控件挤出屏幕 */
+.filter-grid > * {
+  min-width: 0;
+}
+
+.search-clear {
+  color: $c-text-sub;
+  font-size: $font-tag;
+  flex-shrink: 0;
 }
 
 .date-row {

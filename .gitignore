@@ -1,25 +1,125 @@
-# 依赖与构建产物
+# =============================================================================
+# 服装厂计件工资管理系统 · 仓库忽略规则
+# 原则：源码/迁移/文档进仓库，环境变量、构建产物、本地调试数据一律不进仓库
+# =============================================================================
+
+# ---------------------------------------------------------------- 依赖与构建
 node_modules/
 **/node_modules/
 dist/
 **/dist/
+dist-ssr/
+build/
+**/build/
+unpackage/
+**/unpackage/
 *.tsbuildinfo
+**/*.tsbuildinfo
 
-# 环境变量（只提交 .env.example）
+# 依赖缓存
+.pnpm-store/
+**/.pnpm-store/
+.vite/
+**/.vite/
+.turbo/
+**/.turbo/
+.cache/
+**/.cache/
+.eslintcache
+.stylelintcache
+**/.eslintcache
+
+# 测试与覆盖率产物
+coverage/
+**/coverage/
+test-results/
+**/test-results/
+playwright-report/
+**/playwright-report/
+*.lcov
+
+# ---------------------------------------------------------------- 环境变量
+# 只提交 .env.example / *.env.example 模板
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!*.env.example
+*.local
 
-# Prisma 生成客户端（执行 prisma generate 重新生成）
+# ---------------------------------------------------------------- 敏感数据（务必不要提交）
+# 数据库全量备份导出（含真实公司与员工数据）
+apps/api/backup/
+
+# Prisma 生成客户端（执行 pnpm --filter api prisma generate 重新生成）
+# 该目录 100% 由 Prisma 生成；业务侧真正的 PrismaService 在 src/prisma/ 下，与这里无关。
 apps/api/src/generated/
 
-# 日志与临时文件
-*.log
-npm-debug.log*
-pnpm-debug.log*
-.DS_Store
-Thumbs.db
+# 数据库迁移脚本：本项目以 docs/db/schema_full_v2.sql 为唯一建库真相，
+# 迁移脚本仅作本地历史记录，不进仓库。改动表结构时必须同步更新：
+#   1) docs/db/schema_full_v2.sql  2) apps/api/prisma/schema.prisma
+# 若将来改为「已有库增量升级」模式，删掉这一行即可恢复跟踪。
+apps/api/prisma/migrations/
 
-# 编辑器
-.vscode/
+# ---------------------------------------------------------------- 日志与临时文件
+*.log
+logs/
+**/logs/
+.qa-logs/
+tmp/
+temp/
+.tmp/
+*.tmp
+*.orig
+*.bak
+*.rej
+
+# 系统文件
+.DS_Store
+**/.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------- 编辑器 / 本地工具
+# 用 .vscode/* 而不是 .vscode/，否则下面的「例外」规则不生效（父目录被排除后无法再放行子文件）
+.vscode/*
+!.vscode/extensions.json
 .idea/
+*.swp
+*.swo
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.history/
+
+# 本地 AI 协作工作区（记忆、临时快照，属本机数据）
+.workbuddy/
+
+# ---------------------------------------------------------------- 文档产物
+# 文档正文只在本机保存（按项目约定不入仓库），截图/压缩包体积大且含真实业务数据；
+# 注意 docs/db/schema_full_v2.sql 是建库 DDL，必须留在仓库里
+docs/**/*.md
+docs/*.md
+docs/screenshots/
+docs/*.zip
+
+# ---------------------------------------------------------------- 杂项
+# 工作区内误生成的独立 lock 文件（根目录 pnpm-lock.yaml 才是唯一依据）
+apps/*/pnpm-lock.yaml
+apps/*/package-lock.json
+apps/*/yarn.lock
+# 工具自动生成的 skills 清单（本机依赖，不入库）
+**/skills-lock.json
+
+# 微信开发者工具的本机私有配置（每个开发者不同，官方建议不入库）
+**/project.private.config.json
+
+# 本地运维/调试脚本（数据库备份迁移、截图核对等，仅开发机使用）
+scripts/dev/
+apps/api/scripts/
+
+# 本地工具脚本（.mjs/.cjs 辅助脚本，非产品代码）
+# 只排除 scripts 目录下的，避免误伤源码中的 ESM 模块
+**/scripts/**/*.mjs
+**/scripts/**/*.cjs

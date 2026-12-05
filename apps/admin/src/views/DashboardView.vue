@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { api, type DashboardData } from '../api';
 import { formatDateTime, toastError } from '../ui';
 
 const data = ref<DashboardData | null>(null);
 const loading = ref(true);
+
+/** 首页只展示最近 5 条，避免长时间后把首页撑成日志页 */
+const recentLogs = computed(() => (data.value?.recentLogs ?? []).slice(0, 5));
 
 onMounted(async () => {
   try {
@@ -37,22 +40,31 @@ onMounted(async () => {
     <div v-if="loading" class="empty">加载中…</div>
 
     <template v-else-if="data">
-      <div class="stats">
-        <div class="stat">
+      <!-- 一、待处理事项：管理员每天必须清掉的三件事，可点击直达 -->
+      <div class="section-label">待处理事项</div>
+      <div class="stats stats-todo">
+        <router-link class="stat stat-link" to="/reports">
           <div class="stat-label">待审核报工</div>
-          <div class="stat-value">{{ data.reports.pending }}</div>
-          <div class="stat-extra">今日通过 {{ data.reports.todayApproved }} 条</div>
-        </div>
-        <div class="stat">
+          <div class="stat-value" :class="{ zero: data.reports.pending === 0 }">{{ data.reports.pending }}</div>
+          <div class="stat-extra">今日已通过 {{ data.reports.todayApproved }} 条</div>
+        </router-link>
+        <router-link class="stat stat-link" to="/disputes">
           <div class="stat-label">待处理争议</div>
-          <div class="stat-value">{{ data.disputes.pending }}</div>
-          <div class="stat-extra">需及时处理，否则无法完成款式</div>
-        </div>
-        <div class="stat">
+          <div class="stat-value" :class="{ zero: data.disputes.pending === 0 }">{{ data.disputes.pending }}</div>
+          <div class="stat-extra">未处理完无法完成款式</div>
+        </router-link>
+        <router-link class="stat stat-link" to="/settlements">
           <div class="stat-label">待结算金额</div>
-          <div class="stat-value" style="font-size: 20px">¥{{ data.settlements.pendingAmount }}</div>
+          <div class="stat-value stat-money" :class="{ zero: data.settlements.pendingPairs === 0 }">
+            ¥{{ data.settlements.pendingAmount }}
+          </div>
           <div class="stat-extra">{{ data.settlements.pendingPairs }} 个「员工+款式」待结算</div>
-        </div>
+        </router-link>
+      </div>
+
+      <!-- 二、生产概况：只放三个最常用的规模指标 -->
+      <div class="section-label">生产概况</div>
+      <div class="stats stats-brief">
         <div class="stat">
           <div class="stat-label">生产中款式</div>
           <div class="stat-value">{{ data.styles.production }}</div>
@@ -76,10 +88,10 @@ onMounted(async () => {
             <h3>最近操作</h3>
             <router-link to="/logs" class="btn btn-sm">查看全部</router-link>
           </div>
-          <div class="card-body" style="padding-top: 8px">
-            <div v-if="data.recentLogs.length === 0" class="empty">暂无操作记录</div>
+          <div class="card-body" style="padding-top: 4px">
+            <div v-if="recentLogs.length === 0" class="empty">暂无操作记录</div>
             <ul v-else class="log-list">
-              <li v-for="log in data.recentLogs" :key="log.id">
+              <li v-for="log in recentLogs" :key="log.id">
                 <div class="log-summary">{{ log.summary }}</div>
                 <div class="log-time">{{ formatDateTime(log.created_at) }}</div>
               </li>
@@ -122,6 +134,22 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.section-label {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 4px 0 8px;
+}
+.section-label + .stats { margin-bottom: 16px; }
+
+/* 待办卡片：可点击，主色数字 */
+.stat-link { display: block; color: var(--text); transition: border-color 0.15s ease, background 0.15s ease; }
+.stat-link:hover { border-color: var(--primary); background: var(--panel-2); }
+.stats-todo .stat-value { color: var(--primary); }
+/* 数量为 0 时退回中性色，避免「有待办」的视觉暗示 */
+.stats-todo .stat-value.zero { color: var(--text); }
+.stat-money { font-size: 20px; }
+.stats-brief .stat { background: var(--panel-2); }
+
 .log-list { list-style: none; margin: 0; padding: 0; }
 .log-list li { padding: 10px 2px; border-bottom: 1px solid var(--border); }
 .log-list li:last-child { border-bottom: none; }

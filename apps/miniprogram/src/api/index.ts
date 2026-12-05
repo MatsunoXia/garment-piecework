@@ -19,6 +19,20 @@ export const api = {
   wechatStatus: () => request<{ configured: boolean }>('/auth/wechat/status'),
   devLogin: (openid: string) =>
     request<LoginResult>('/auth/dev/login', { method: 'POST', data: { openid } }),
+  /** 本地调试：可模拟登录的身份列表（管理员 + 员工） */
+  devIdentities: () =>
+    request<Array<{
+      role: 'admin' | 'employee';
+      id: string;
+      name: string;
+      code: string | null;
+      companyName: string;
+      openid: string | null;
+      bound: boolean;
+    }>>('/auth/dev/identities'),
+  /** 本地调试：以指定身份直接登录，不校验微信绑定 */
+  devLoginAs: (role: 'admin' | 'employee', id: string) =>
+    request<LoginResult>('/auth/dev/login-as', { method: 'POST', data: { role, id } }),
   selectIdentity: (selectionToken: string, role: 'admin' | 'employee', id: string) =>
     request<LoginResult>('/auth/select-identity', {
       method: 'POST',
@@ -430,6 +444,9 @@ export const api = {
     }>('/companies/current'),
   renameCompany: (name: string) =>
     request<{ message: string }>('/companies/current', { method: 'PUT', data: { name } }),
+  /** 修改自己的管理员姓名（只影响本人） */
+  updateMyName: (name: string) =>
+    request<{ message: string; name: string }>('/admins/me', { method: 'PUT', data: { name } }),
   invitations: () =>
     request<Array<{ id: string; code: string; status: string; isExpired: boolean; expiresAt: string | null }>>(
       '/invitations/company',

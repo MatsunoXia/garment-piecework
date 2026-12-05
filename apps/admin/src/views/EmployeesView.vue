@@ -206,54 +206,56 @@ async function copyToken(): Promise<void> {
         </div>
       </div>
 
-      <table class="table">
-        <thead>
-          <tr>
-            <th>编号</th>
-            <th>姓名</th>
-            <th>所属车间</th>
-            <th>微信绑定</th>
-            <th>报工数</th>
-            <th>状态</th>
-            <th>创建时间</th>
-            <th>操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <td class="mono">{{ row.employeeNo }}</td>
-            <td>
-              <router-link :to="`/employees/${row.id}`"><strong>{{ row.name }}</strong></router-link>
-              <div v-if="row.remark" class="hint">{{ row.remark }}</div>
-            </td>
-            <td>
-              <span v-if="row.workshops.length === 0" class="muted">未分配</span>
-              <span v-for="workshop in row.workshops" :key="workshop.id" class="tag tag-gray" style="margin-right: 4px">{{ workshop.name }}</span>
-            </td>
-            <td>
-              <span v-if="row.isBound" class="tag tag-green">已绑定</span>
-              <span v-else class="tag tag-gray">未绑定</span>
-              <div v-if="row.wechat" class="hint mono">{{ row.wechat }}</div>
-            </td>
-            <td class="num">{{ row.reportCount }}</td>
-            <td><span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span></td>
-            <td class="hint">{{ formatDateTime(row.createdAt) }}</td>
-            <td>
-              <div class="actions">
-                <button class="btn btn-sm" @click="openEdit(row)">编辑</button>
-                <button class="btn btn-sm" @click="openWorkshops(row)">车间</button>
-                <button class="btn btn-sm" @click="openRebind(row)">重新绑定</button>
-                <button class="btn btn-sm" :class="{ 'btn-danger': row.status === 'active' }" @click="toggleStatus(row)">
-                  {{ row.status === 'active' ? '停用' : '启用' }}
-                </button>
-              </div>
-            </td>
-          </tr>
-          <tr v-if="!loading && rows.length === 0">
-            <td colspan="8" class="empty">暂无员工。可让员工用公司NO加入，或在此直接创建。</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>编号</th>
+              <th>姓名</th>
+              <th>所属车间</th>
+              <th>微信绑定</th>
+              <th>报工数</th>
+              <th>状态</th>
+              <th>创建时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row.id">
+              <td class="mono">{{ row.employeeNo }}</td>
+              <td>
+                <router-link :to="`/employees/${row.id}`"><strong>{{ row.name }}</strong></router-link>
+                <div v-if="row.remark" class="hint">{{ row.remark }}</div>
+              </td>
+              <td>
+                <span v-if="row.workshops.length === 0" class="muted">未分配</span>
+                <span v-for="workshop in row.workshops" :key="workshop.id" class="tag tag-gray" style="margin-right: 4px">{{ workshop.name }}</span>
+              </td>
+              <td>
+                <span v-if="row.isBound" class="tag tag-green">已绑定</span>
+                <span v-else class="tag tag-gray">未绑定</span>
+                <div v-if="row.wechat" class="hint mono">{{ row.wechat }}</div>
+              </td>
+              <td class="num">{{ row.reportCount }}</td>
+              <td><span class="tag" :class="statusTone(row.status)">{{ statusText(row.status) }}</span></td>
+              <td class="hint">{{ formatDateTime(row.createdAt) }}</td>
+              <td>
+                <div class="actions">
+                  <button class="btn btn-sm" @click="openEdit(row)">编辑</button>
+                  <button class="btn btn-sm" @click="openWorkshops(row)">车间</button>
+                  <button class="btn btn-sm" @click="openRebind(row)">重新绑定</button>
+                  <button class="btn btn-sm" :class="{ 'btn-danger': row.status === 'active' }" @click="toggleStatus(row)">
+                    {{ row.status === 'active' ? '停用' : '启用' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!loading && rows.length === 0">
+              <td colspan="8" class="empty">暂无员工。可让员工用公司NO加入，或在此直接创建。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <Pager v-model:page="query.page" :page-size="query.pageSize" :total="total" @update:page="load" />
     </div>
 

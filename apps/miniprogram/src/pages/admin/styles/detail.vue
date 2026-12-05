@@ -152,7 +152,12 @@ const otherCosts = computed<StyleOtherCost[]>(() => detail.value?.otherCosts ?? 
 const otherCostTotal = computed(() => detail.value?.otherCostTotal ?? '0.000');
 const quote = computed(() => detail.value?.wholeGarmentPrice ?? null);
 const quoteDiff = computed(() => detail.value?.quoteDiff ?? null);
+/** 单件口径毛利（后端已按件数摊分其他成本） */
 const referenceMargin = computed(() => detail.value?.referenceMargin ?? null);
+/** 整单参考毛利 = 单件 × 件数 */
+const referenceMarginTotal = computed(() => detail.value?.referenceMarginTotal ?? null);
+const otherCostPerPiece = computed(() => detail.value?.otherCostPerPiece ?? null);
+const orderQuantity = computed(() => detail.value?.orderQuantity ?? null);
 const processTotal = computed(() => detail.value?.stats.processTotalPrice ?? '0.000');
 const payrollTotal = computed(() =>
   sumAmounts(payroll.value.map((row) => (row.settled ? (row.settledAmount ?? row.amount) : row.amount))),
@@ -903,11 +908,20 @@ function priceText(value: string | null): string {
             </text>
           </view>
           <view class="ref-row">
-            <text class="muted">成本合计</text>
+            <text class="muted">成本合计（整单）</text>
             <text class="ref-value">¥{{ formatMoney(otherCostTotal) }}</text>
           </view>
           <view class="ref-row">
-            <text class="muted">毛利参考（报价 − 工序总价 − 成本）</text>
+            <text class="muted">整单参考毛利</text>
+            <text
+              class="ref-value"
+              :class="{ danger: isNegative(referenceMarginTotal), empty: referenceMarginTotal === null }"
+            >
+              {{ referenceMarginTotal === null ? '—' : `¥${formatMoney(referenceMarginTotal)}` }}
+            </text>
+          </view>
+          <view class="ref-row">
+            <text class="muted">折合单件毛利</text>
             <text
               class="ref-value"
               :class="{ danger: isNegative(referenceMargin), empty: referenceMargin === null }"
@@ -915,9 +929,16 @@ function priceText(value: string | null): string {
               {{ referenceMargin === null ? '—' : `¥${formatMoney(referenceMargin)}` }}
             </text>
           </view>
+          <view v-if="otherCostPerPiece !== null" class="ref-row">
+            <text class="muted">折合单件其他成本</text>
+            <text class="ref-value">¥{{ formatMoney(otherCostPerPiece) }}</text>
+          </view>
         </view>
         <view v-if="quote === null" class="muted small hint">
           未填写整件报价，无法做毛利参考。
+        </view>
+        <view v-else-if="orderQuantity === null" class="muted small hint">
+          未填订单件数，其他成本无法参与整单核算，毛利参考显示「—」。
         </view>
       </view>
 
@@ -968,7 +989,7 @@ function priceText(value: string | null): string {
         >
           批量录入
         </button>
-        <button class="btn sm" :disabled="!isProduction" @click="applyTemplate">套用模板</button>
+        <!-- <button class="btn sm" :disabled="!isProduction" @click="applyTemplate">套用模板</button> -->
       </view>
 
       <view v-if="detail.processes.length === 0" class="empty-state">
@@ -995,8 +1016,8 @@ function priceText(value: string | null): string {
             {{ process.unitPrice ? '改价' : '补价' }}
           </button>
           <button class="btn sm" :disabled="!isProduction" @click="renameProcess(process)">改名</button>
-          <button class="btn sm" :disabled="!isProduction" @click="assignGroup(process)">分组</button>
-          <button class="btn sm" :disabled="!isProduction || index === 0" @click="reorder(index, -1)">
+          <!-- <button class="btn sm" :disabled="!isProduction" @click="assignGroup(process)">分组</button> -->
+          <!-- <button class="btn sm" :disabled="!isProduction || index === 0" @click="reorder(index, -1)">
             上移
           </button>
           <button
@@ -1005,7 +1026,7 @@ function priceText(value: string | null): string {
             @click="reorder(index, 1)"
           >
             下移
-          </button>
+          </button> -->
           <button class="btn sm danger" :disabled="!isProduction" @click="deleteProcess(process)">
             删除
           </button>
@@ -1036,14 +1057,14 @@ function priceText(value: string | null): string {
           <text class="muted small">{{ bundle.size || '均码' }} · {{ bundle.quantity }} 件</text>
         </view>
         <view class="chips">
-          <text
+          <!-- <text
             v-for="report in bundle.reports"
             :key="report.styleProcessId"
             class="chip"
             :class="{ active: report.status === 'approved', reported: report.status === 'pending' }"
           >
             {{ report.processName }}：{{ report.employeeName || '未报' }}
-          </text>
+          </text> -->
         </view>
       </view>
     </view>

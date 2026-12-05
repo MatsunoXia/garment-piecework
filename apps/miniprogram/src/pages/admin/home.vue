@@ -1,15 +1,16 @@
+
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 
 import { api } from '../../api';
 import AdminNav from '../../components/AdminNav.vue';
+import AppIcon from '../../components/AppIcon.vue';
 import type { StyleSummary } from '../../types';
 import { clearAuth, getProfile, guard } from '../../utils/auth';
 import { formatMoney, formatQuantity } from '../../utils/money';
 import { confirm, prompt, toast, toastError } from '../../utils/request';
 
-/** 管理工作台：4 指标 + 待办 + 常用操作 + 生产中款式（无「最近操作」） */
 const data = ref<Awaited<ReturnType<typeof api.adminDashboard>> | null>(null);
 const productionStyles = ref<StyleSummary[]>([]);
 const loading = ref(true);
@@ -25,11 +26,13 @@ const productionPreview = computed(() => productionStyles.value.slice(0, 6));
 async function load(): Promise<void> {
   loading.value = true;
   errorText.value = '';
+
   try {
     const [dashboard, styles] = await Promise.all([
       api.adminDashboard(),
       api.adminStyles({ status: 'production', pageSize: 100 }),
     ]);
+
     data.value = dashboard;
     productionStyles.value = styles.items;
   } catch (error) {
@@ -49,23 +52,36 @@ function go(url: string): void {
 }
 
 function goStyle(id: string): void {
-  uni.navigateTo({ url: `/pages/admin/styles/detail?id=${id}` });
+  uni.navigateTo({
+    url: `/pages/admin/styles/detail?id=${id}`,
+  });
 }
 
 async function logout(): Promise<void> {
-  const ok = await confirm('退出登录后需要重新扫码/微信登录，是否继续？', '退出');
+  const ok = await confirm(
+    '退出登录后需要重新扫码/微信登录，是否继续？',
+    '退出',
+  );
+
   if (!ok) return;
+
   clearAuth();
   uni.reLaunch({ url: '/pages/login/index' });
 }
 
 async function setWebPassword(): Promise<void> {
-  const input = await prompt('设置 Web 管理密码（至少 8 位）', '用于电脑浏览器登录管理后台');
+  const input = await prompt(
+    '设置 Web 管理密码（至少 8 位）',
+    '用于电脑浏览器登录管理后台',
+  );
+
   if (input === null) return;
+
   if (input.trim().length < 8) {
     toast('密码至少 8 位');
     return;
   }
+
   try {
     const result = await api.setWebPassword(input.trim());
     toast(result.message, 'success');
@@ -79,140 +95,203 @@ function deliveryText(value: string | null | undefined): string {
 }
 
 function quantityText(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : `${formatQuantity(value)} 件`;
+  return value === null || value === undefined
+    ? '—'
+    : `${formatQuantity(value)} 件`;
 }
 </script>
 
 <template>
   <view class="page with-nav">
+
+    <!-- 顶部公司信息 -->
     <view class="hero">
       <view class="row between">
         <view>
-          <view class="hello">{{ data?.company.name || profile?.companyName || '公司' }}</view>
-          <view class="sub">管理员 {{ data?.company.adminName || profile?.name || '' }}</view>
+          <view class="hello">
+            {{ data?.company.name || profile?.companyName || '公司' }}
+          </view>
+          <view class="sub">
+            {{ data?.company.adminName || profile?.name || '' }}
+          </view>
         </view>
-        <view class="switch" @click="logout">切换身份</view>
+
+        <!-- <view class="switch" @click="logout">
+          切换身份
+        </view> -->
       </view>
     </view>
 
-    <!-- 加载骨架 -->
+    <!-- 加载状态 -->
     <view v-if="loading && !data">
       <view class="grid-2">
-        <view v-for="index in 4" :key="index" class="skeleton-card">
+        <view
+          v-for="index in 4"
+          :key="index"
+          class="skeleton-card"
+        >
           <view class="skeleton skeleton-line w40"></view>
           <view class="skeleton skeleton-line w60"></view>
         </view>
       </view>
+
       <view class="skeleton-card">
         <view class="skeleton skeleton-line w60"></view>
         <view class="skeleton skeleton-line w40"></view>
       </view>
     </view>
 
-    <!-- 失败重试 -->
+    <!-- 加载失败 -->
     <view v-else-if="errorText && !data" class="error-state">
       <view class="error-text">{{ errorText }}</view>
-      <button class="btn primary" @click="load">重新加载</button>
+      <button class="btn primary" @click="load">
+        重新加载
+      </button>
     </view>
 
     <template v-else>
-      <!-- 生产概况 -->
-      <view class="grid-2 metrics">
-        <view class="stat-box" @click="go('/pages/admin/styles/index')">
-          <view class="stat-label">生产中款式</view>
-          <view class="stat-value">{{ data?.styles.production ?? 0 }}</view>
-          <view class="muted small">已完成 {{ data?.styles.completed ?? 0 }}</view>
-        </view>
-        <view class="stat-box" @click="go('/pages/admin/review')">
-          <view class="stat-label">待审核报工</view>
-          <view class="stat-value">{{ data?.reports.pending ?? 0 }}</view>
-          <view class="muted small">今日通过 {{ data?.reports.todayApproved ?? 0 }} 条</view>
-        </view>
-        <view class="stat-box" @click="go('/pages/admin/disputes')">
-          <view class="stat-label">待处理争议</view>
-          <view class="stat-value">{{ data?.disputes.pending ?? 0 }}</view>
-          <view class="muted small">未处理会阻止款式完成</view>
-        </view>
-        <view class="stat-box" @click="go('/pages/admin/styles/index?status=production')">
-          <view class="stat-label">未定价工序款数</view>
-          <view class="stat-value" :class="{ danger: unpricedStyleCount > 0 }">
-            {{ unpricedStyleCount }}
-          </view>
-          <view class="muted small">完成前必须补价</view>
-        </view>
-      </view>
 
-      <!-- 待办 -->
-      <view class="card">
-        <view class="card-title">待办</view>
-        <view class="list-row" @click="go('/pages/admin/review')">
+      <!-- 一、待处理事项：管理员每天必须清掉的三件事 -->
+      <view class="card todo-card">
+        <view class="card-title">待处理事项</view>
+
+        <view
+          class="list-row"
+          @click="go('/pages/admin/review')"
+        >
           <view class="row todo-left">
+            <AppIcon name="review" :size="17" />
             <text>报工审核</text>
-            <text v-if="(data?.reports.pending ?? 0) > 0" class="tag tag-warning">
-              {{ data?.reports.pending }} 条待审
-            </text>
           </view>
-          <text class="arrow">›</text>
+          <view class="row todo-right">
+            <text
+              class="tag"
+              :class="(data?.reports.pending ?? 0) > 0 ? 'tag-warning' : 'tag-muted'"
+            >
+              {{ data?.reports.pending ?? 0 }} 条
+            </text>
+            <text class="arrow">›</text>
+          </view>
         </view>
-        <view class="list-row" @click="go('/pages/admin/disputes')">
+
+        <view
+          class="list-row"
+          @click="go('/pages/admin/disputes')"
+        >
           <view class="row todo-left">
+            <AppIcon name="dispute" :size="17" />
             <text>争议处理</text>
-            <text v-if="(data?.disputes.pending ?? 0) > 0" class="tag tag-danger">
-              {{ data?.disputes.pending }} 条待处理
-            </text>
           </view>
-          <text class="arrow">›</text>
+          <view class="row todo-right">
+            <text
+              class="tag"
+              :class="(data?.disputes.pending ?? 0) > 0 ? 'tag-danger' : 'tag-muted'"
+            >
+              {{ data?.disputes.pending ?? 0 }} 条
+            </text>
+            <text class="arrow">›</text>
+          </view>
         </view>
-        <view class="list-row" @click="go('/pages/admin/settlement')">
+
+        <view
+          class="list-row"
+          @click="go('/pages/admin/settlement')"
+        >
           <view class="row todo-left">
-            <text>工资结算</text>
-            <text class="tag tag-primary">
+            <AppIcon name="settlement" :size="17" />
+            <text>待结算工资</text>
+          </view>
+          <view class="row todo-right">
+            <text class="amount-text">
               ¥{{ formatMoney(data?.settlements.pendingAmount) }}
             </text>
+            <text class="arrow">›</text>
           </view>
-          <text class="arrow">›</text>
         </view>
       </view>
 
-      <!-- 常用操作 -->
-      <view class="card">
+      <!-- 二、常用操作：两行三列，图标在上文字在下 -->
+      <view class="card quick-card">
         <view class="card-title">常用操作</view>
+
         <view class="quick-grid">
-          <view class="quick primary" @click="go('/pages/admin/styles/create')">
+
+          <view
+            class="quick-item"
+            @click="go('/pages/admin/styles/create')"
+          >
+            <AppIcon name="add" :size="24" color="#167D75" />
             <view class="quick-title">创建款式</view>
-            <view class="quick-sub">录工序、设范围</view>
           </view>
-          <view class="quick" @click="go('/pages/admin/bundles/index')">
+
+          <view
+            class="quick-item"
+            @click="go('/pages/admin/bundles/index')"
+          >
+            <AppIcon name="upload" :size="24" color="#167D75" />
             <view class="quick-title">录入捆号</view>
-            <view class="quick-sub">单条 / 文本批量</view>
           </view>
-          <view class="quick" @click="go('/pages/admin/proxy')">
+
+          <view
+            class="quick-item"
+            @click="go('/pages/admin/proxy')"
+          >
+            <AppIcon name="report" :size="24" color="#167D75" />
             <view class="quick-title">管理员代报</view>
-            <view class="quick-sub">代员工报工</view>
           </view>
-          <view class="quick" @click="go('/pages/admin/settlement')">
+
+          <view
+            class="quick-item"
+            @click="go('/pages/admin/settlement')"
+          >
+            <AppIcon name="wage" :size="24" color="#167D75" />
             <view class="quick-title">工资结算</view>
-            <view class="quick-sub">单人 / 批量</view>
           </view>
-          <view class="quick" @click="go('/pages/admin/employees/index')">
+
+          <view
+            class="quick-item"
+            @click="go('/pages/admin/employees/index')"
+          >
+            <AppIcon name="employee" :size="24" color="#167D75" />
             <view class="quick-title">员工管理</view>
-            <view class="quick-sub">档案 / 车间 / 停用</view>
           </view>
-          <view class="quick" @click="go('/pages/admin/workshops/index')">
+
+          <view
+            class="quick-item"
+            @click="go('/pages/admin/workshops/index')"
+          >
+            <AppIcon name="workshop" :size="24" color="#167D75" />
             <view class="quick-title">车间管理</view>
-            <view class="quick-sub">新建 / 编辑</view>
           </view>
+
         </view>
       </view>
 
-      <!-- 生产中款式 -->
+      <!-- 三、生产中款式：只做预览，明细进款式详情 -->
       <view class="card">
-        <view class="row between">
+        <view class="row between section-head">
           <view class="card-title">生产中款式</view>
-          <text class="link" @click="go('/pages/admin/styles/index')">全部 ›</text>
+          <text
+            class="link"
+            @click="go('/pages/admin/styles/index')"
+          >
+            全部 {{ data?.styles.production ?? 0 }} 款 ›
+          </text>
         </view>
 
-        <view v-if="productionPreview.length === 0" class="empty-state">
+        <view
+          v-if="unpricedStyleCount > 0"
+          class="notice-row"
+          @click="go('/pages/admin/styles/index?status=production')"
+        >
+          <AppIcon name="dispute" :size="15" color="#C97A15" />
+          <text>{{ unpricedStyleCount }} 个款式还有未定价工序，完成后无法补价</text>
+        </view>
+
+        <view
+          v-if="productionPreview.length === 0"
+          class="empty-state"
+        >
           还没有生产中的款式，先创建款式并录入捆号
         </view>
 
@@ -223,38 +302,58 @@ function quantityText(value: number | null | undefined): string {
           @click="goStyle(style.id)"
         >
           <view class="row between">
-            <view class="style-name">{{ style.name }}</view>
-            <text v-if="style.hasUnpriced" class="tag tag-warning">
+            <view class="style-name">
+              {{ style.name }}
+            </view>
+
+            <text
+              v-if="style.hasUnpriced"
+              class="tag tag-warning"
+            >
               {{ style.unpricedCount }} 道未定价
             </text>
           </view>
+
           <view class="style-meta">
             {{ style.styleNo }} · 客户 {{ style.customerName || '未填写' }}
           </view>
+
           <view class="style-meta">
-            {{ quantityText(style.orderQuantity) }} · 交期 {{ deliveryText(style.expectedDeliveryDate) }}
+            {{ quantityText(style.orderQuantity) }}
+            · 交期 {{ deliveryText(style.expectedDeliveryDate) }}
           </view>
         </view>
-
-        <view class="muted small hint">工价修改只影响未结算工资；已结算金额保持不变。</view>
       </view>
 
-      <!-- 更多管理 -->
-      <view class="card">
+      <!-- 四、更多管理 -->
+      <!-- <view class="card">
         <view class="card-title">更多管理</view>
-        <view class="list-row" @click="go('/pages/admin/payroll')">
+
+        <view
+          class="list-row"
+          @click="go('/pages/admin/payroll')"
+        >
           <text>工资统计</text>
           <text class="arrow">›</text>
         </view>
-        <view class="list-row" @click="go('/pages/admin/company/index')">
+
+        <view
+          class="list-row"
+          @click="go('/pages/admin/company/index')"
+        >
           <text>公司管理</text>
           <text class="arrow">›</text>
         </view>
-        <view class="list-row" @click="setWebPassword">
+
+        <view
+          class="list-row"
+          @click="setWebPassword"
+        >
           <text>设置 Web 管理密码</text>
           <text class="arrow">›</text>
         </view>
-      </view>
+      </view> -->
+
     </template>
 
     <AdminNav active="home" />
@@ -302,36 +401,77 @@ function quantityText(value: number | null | undefined): string {
   color: $c-danger;
 }
 
+.todo-card .list-row:last-child {
+  border-bottom: none;
+}
+
 .todo-left {
-  gap: 16rpx;
+  gap: 14rpx;
+}
+
+.todo-right {
+  gap: 10rpx;
+}
+
+.amount-text {
+  font-size: $font-body;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-head {
+  margin-bottom: 8rpx;
+}
+
+/* 未定价提醒：弱化底色，不抢主操作 */
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 16rpx 18rpx;
+  margin-bottom: 8rpx;
+  background: $c-warning-soft;
+  border-radius: $radius-control;
+  font-size: $font-tag;
+  color: $c-warning;
+  line-height: 1.4;
+}
+
+/* 常用操作 */
+.quick-card {
+  padding-bottom: 24rpx;
 }
 
 .quick-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16rpx;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12rpx 8rpx;
 }
 
-.quick {
-  background: #f4f7f5;
+.quick-item {
+  min-height: 132rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  padding: 16rpx 6rpx;
   border-radius: $radius-control;
-  padding: 22rpx;
+  background: #f4f7f5;
+  box-sizing: border-box;
 }
 
-.quick.primary {
+.quick-item:active {
   background: $c-primary-soft;
+  opacity: 0.8;
 }
 
 .quick-title {
-  font-size: $font-body;
-  font-weight: 600;
+  font-size: 25rpx;
+  font-weight: 500;
   color: $c-text;
-}
-
-.quick-sub {
-  font-size: $font-tag;
-  color: $c-text-sub;
-  margin-top: 6rpx;
+  text-align: center;
+  line-height: 1.4;
 }
 
 .style-row {

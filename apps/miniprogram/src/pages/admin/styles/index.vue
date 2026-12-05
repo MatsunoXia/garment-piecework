@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 
 import { api } from '../../../api';
@@ -13,10 +13,23 @@ import { statusText, toneClass } from '../../../utils/request';
 type StatusFilter = '' | 'production' | 'completed' | 'settled' | 'archived';
 
 const status = ref<StatusFilter>('');
+/** rawKeyword 是输入框的值，keyword 是防抖后真正参与查询的值 */
+const rawKeyword = ref('');
 const keyword = ref('');
 const rows = ref<StyleSummary[]>([]);
 const loading = ref(false);
 const errorText = ref('');
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 实时查询：输入 300ms 后自动加载，不再需要「查询」按钮 */
+watch(rawKeyword, (value) => {
+  if (searchTimer !== null) clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    keyword.value = value.trim();
+    void load();
+    searchTimer = null;
+  }, 300);
+});
 
 onLoad((options) => {
   const initial = String(options?.status ?? '');
@@ -94,24 +107,21 @@ function deliveryText(value: string | null): string {
 
     <view class="filters">
       <input
-        v-model="keyword"
+        v-model="rawKeyword"
         class="input"
-        placeholder="款式名称 / 编号"
+        placeholder="搜索款式名称 / 编号"
         confirm-type="search"
-        @confirm="load"
       />
-      <button class="btn sm" @click="load">查询</button>
+      <text v-if="rawKeyword" class="search-clear" @click="rawKeyword = ''">清除</text>
     </view>
 
-    <scroll-view scroll-x class="tabs-scroll">
-      <view class="tabs">
-        <view class="tab" :class="{ active: status === '' }" @click="switchStatus('')">全部</view>
-        <view class="tab" :class="{ active: status === 'production' }" @click="switchStatus('production')">生产中</view>
-        <view class="tab" :class="{ active: status === 'completed' }" @click="switchStatus('completed')">已完成</view>
-        <view class="tab" :class="{ active: status === 'settled' }" @click="switchStatus('settled')">已结算</view>
-        <view class="tab" :class="{ active: status === 'archived' }" @click="switchStatus('archived')">已归档</view>
-      </view>
-    </scroll-view>
+    <view class="tabs">
+      <view class="tab" :class="{ active: status === '' }" @click="switchStatus('')">全部</view>
+      <view class="tab" :class="{ active: status === 'production' }" @click="switchStatus('production')">生产中</view>
+      <view class="tab" :class="{ active: status === 'completed' }" @click="switchStatus('completed')">已完成</view>
+      <view class="tab" :class="{ active: status === 'settled' }" @click="switchStatus('settled')">已结算</view>
+      <view class="tab" :class="{ active: status === 'archived' }" @click="switchStatus('archived')">已归档</view>
+    </view>
 
     <!-- 骨架 -->
     <view v-if="loading && rows.length === 0">
@@ -131,7 +141,7 @@ function deliveryText(value: string | null): string {
     <!-- 空态 -->
     <view v-else-if="rows.length === 0" class="empty-state">
       <view>{{ keyword ? '没有匹配的款式，换个关键字试试' : '还没有款式' }}</view>
-      <button v-if="!keyword" class="btn primary empty-action" @click="create">创建第一个款式</button>
+      <!-- <button v-if="!keyword" class="btn primary empty-action" @click="create">创建第一个款式</button> -->
     </view>
 
     <view
@@ -198,12 +208,19 @@ function deliveryText(value: string | null): string {
 
 .filters {
   display: flex;
+  align-items: center;
   gap: 12rpx;
   margin-bottom: 16rpx;
 }
 
 .filters .input {
   flex: 1;
+}
+
+.search-clear {
+  color: $c-text-sub;
+  font-size: $font-tag;
+  flex-shrink: 0;
 }
 
 .tabs-scroll {
@@ -219,6 +236,20 @@ function deliveryText(value: string | null): string {
 .tabs-scroll .tab {
   padding: 14rpx 24rpx;
   flex: none;
+}
+
+/* 状态栏改为等分占满整行（5 项在 375px 下仍可容纳） */
+.tabs {
+  gap: 2rpx;
+  padding: 6rpx;
+  margin-bottom: 18rpx;
+}
+
+.tabs .tab {
+  flex: 1;
+  padding: 12rpx 0;
+  font-size: 24rpx;
+  white-space: nowrap;
 }
 
 .style-card {

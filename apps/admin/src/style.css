@@ -156,6 +156,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .toolbar .input, .toolbar .select { width: auto; min-width: 150px; }
 
 /* --------------------------------------------------------------- 表格 */
+/* 宽表格在窄屏内部横向滚动，避免整页横向溢出 */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-scroll > .table { min-width: 100%; }
+
 table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th, .table td {
   padding: 10px 12px;
@@ -192,9 +196,24 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tag-orange { background: var(--warning-weak); color: var(--warning); }
 .tag-red { background: var(--danger-weak); color: var(--danger); }
 
+/* --------------------------------------------------------------- 邀请链接 */
+.invite-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  background: var(--primary-weak);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.invite-link:hover { border-color: var(--primary); }
+.invite-link .mono { font-size: 13px; word-break: break-all; color: var(--primary); }
+.mt-8 { margin-top: 8px; }
+
 /* --------------------------------------------------------------- 指标 */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.stat {
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }.stat {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);

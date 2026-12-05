@@ -146,12 +146,16 @@ export interface StyleDetail extends StyleBasicInfo {
   workshops: Array<{ id: string; name: string }>;
   /** 其他成本明细（未迁移 0004 时为空数组） */
   otherCosts: StyleOtherCost[];
-  /** 成本合计，三位小数字符串；未迁移时为 "0.000" */
+  /** 成本合计（整单），三位小数字符串；未迁移时为 "0.000" */
   otherCostTotal: string;
-  /** 差额 = 报价 − 工序总价；报价为空时 null */
+  /** 单件分摊的其他成本 = 成本合计 ÷ 订单件数；件数缺失时 null */
+  otherCostPerPiece: string | null;
+  /** 差额 = 报价 − 工序总价（单件口径）；报价为空时 null */
   quoteDiff: string | null;
-  /** 毛利参考 = 报价 − 工序总价 − 成本合计；报价为空时 null */
+  /** 单件毛利参考 = 报价 − 工序总价 − 单件其他成本；报价/件数缺失时 null */
   referenceMargin: string | null;
+  /** 整单毛利参考 = 单件毛利 × 订单件数；报价/件数缺失时 null */
+  referenceMarginTotal: string | null;
   basicInfoEnabled: boolean;
   otherCostsEnabled: boolean;
   stats: {

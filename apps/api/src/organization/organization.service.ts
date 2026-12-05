@@ -201,6 +201,51 @@ export class OrganizationService {
     return { message: '公司信息已更新' };
   }
 
+  /**
+   * 修改自己的姓名。
+   * 只允许改本人，不接受 targetId；操作日志记录前后值。
+   */
+  async updateSelfName(user: AuthUser, name: string) {
+    const admin = await this.access.requireAdmin(user);
+    const trimmed = name.trim();
+
+    if (!trimmed) {
+      throw BusinessException.badRequest('NAME_REQUIRED', '姓名不能为空');
+    }
+
+    const before = await this.prisma.admins.findUniqueOrThrow({
+      where: { id: admin.id },
+      select: { name: true },
+    });
+
+    if (before.name === trimmed) {
+      return { message: '姓名未发生变化', name: trimmed };
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.admins.update({
+        where: { id: admin.id },
+        data: { name: trimmed, updated_at: new Date() },
+      });
+
+      await this.operationLog.record(
+        {
+          companyId: admin.companyId,
+          operatorType: 'admin',
+          operatorId: admin.id,
+          actionType: 'admin.self.update',
+          targetType: 'admin',
+          targetId: admin.id,
+          summary: `修改本人姓名：${before.name} → ${trimmed}`,
+          detail: { before: before.name, after: trimmed },
+        },
+        tx,
+      );
+    });
+
+    return { message: '姓名已更新', name: trimmed };
+  }
+
   async disableCurrentCompany(user: AuthUser) {
     const admin = await this.access.requireAdmin(user);
 

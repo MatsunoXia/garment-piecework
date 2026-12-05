@@ -152,16 +152,18 @@ async function remove(template: Template): Promise<void> {
       </div>
       <div class="field">
         <label>工序明细</label>
-        <table class="table">
-          <thead><tr><th>工序名称</th><th>分组</th><th style="width: 60px"></th></tr></thead>
-          <tbody>
-            <tr v-for="(item, index) in form.items" :key="index">
-              <td><input v-model="item.name" class="input" maxlength="100" /></td>
-              <td><input v-model="item.groupName" class="input" maxlength="100" /></td>
-              <td><button class="btn btn-sm btn-danger" type="button" @click="removeItem(index)">删</button></td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>工序名称</th><th>分组</th><th style="width: 60px"></th></tr></thead>
+            <tbody>
+              <tr v-for="(item, index) in form.items" :key="index">
+                <td><input v-model="item.name" class="input" maxlength="100" /></td>
+                <td><input v-model="item.groupName" class="input" maxlength="100" /></td>
+                <td><button class="btn btn-sm btn-danger" type="button" @click="removeItem(index)">删</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <button class="btn btn-sm mt-12" type="button" @click="addItem">+ 添加工序</button>
       </div>
       <template #footer>

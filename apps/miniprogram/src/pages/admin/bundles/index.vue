@@ -295,6 +295,11 @@ async function removeBundle(bundle: BundleStatusData['bundles'][number]): Promis
 
 <template>
   <view class="page with-nav">
+    <view class="page-head">
+      <view class="page-title">捆号</view>
+      <view class="page-sub">按款式录入捆号，编号只增不减，删除后不再复用</view>
+    </view>
+
     <view class="card">
       <view class="field" style="margin-bottom: 0">
         <view class="field-label">选择款式</view>
@@ -309,7 +314,7 @@ async function removeBundle(bundle: BundleStatusData['bundles'][number]): Promis
       </view>
       <view v-if="selectedStyle" class="row between" style="margin-top: 16rpx">
         <view class="muted small">
-          共 {{ bundleCount }} 捆 · {{ totalPieces }} 件
+          {{ selectedStyle.styleNo }} · 共 {{ bundleCount }} 捆 · {{ totalPieces }} 件
           <text v-if="selectedStyle.status !== 'production'"> · 该款不可再新增捆号</text>
         </view>
         <text class="tag" :class="selectedStyle.status === 'production' ? 'green' : 'tag-muted'">
@@ -358,16 +363,8 @@ async function removeBundle(bundle: BundleStatusData['bundles'][number]): Promis
           {{ bundle.hasReported ? '有报工' : '未报工' }}
         </view>
       </view>
-      <view class="chips">
-        <view
-          v-for="report in bundle.reports"
-          :key="report.styleProcessId"
-          class="chip"
-          :class="{ reported: report.status === 'pending', active: report.status === 'approved' }"
-        >
-          {{ report.processName }}：{{ report.employeeName || '未报' }}
-        </view>
-      </view>
+      <!-- 备注：现场提示信息，弱化展示，不抢主信息 -->
+      <view v-if="bundle.remark" class="bundle-remark">{{ bundle.remark }}</view>
       <view class="actions">
         <button class="btn sm" @click="openEdit(bundle)">编辑</button>
         <button class="btn sm danger" :disabled="bundle.hasReported" @click="removeBundle(bundle)">删除</button>
@@ -534,6 +531,19 @@ async function removeBundle(bundle: BundleStatusData['bundles'][number]): Promis
 .bundle-no {
   font-size: 32rpx;
   font-weight: 700;
+}
+
+/* 备注：次要信息，小字浅色，最多两行，不参与主信息层级 */
+.bundle-remark {
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+  color: $c-text-sub;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  word-break: break-all;
 }
 
 .chips {

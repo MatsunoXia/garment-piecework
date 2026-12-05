@@ -75,7 +75,8 @@ export interface MyReport {
   reportedAt: string;
   rejectReason: string | null;
   operatorRemark: string | null;
-  style: { id: string; name: string; styleNo: string };
+  /** status 用于前端判断「款式是否已结算/归档」，已结算报工不提供删除入口 */
+  style: { id: string; name: string; styleNo: string; status: string };
   process: { id: string; name: string; unitPrice: string };
   bundle: { id: string; bundleNo: number; size: string | null; quantity: number };
 }
@@ -213,9 +214,15 @@ export interface StyleDetail {
   wholeGarmentPrice: string | null;
   expectedDeliveryDate: string | null;
   otherCosts: StyleOtherCost[];
+  /** 其他成本合计（整单） */
   otherCostTotal: string;
+  /** 单件分摊的其他成本 = 整单成本 ÷ 订单件数；件数缺失为 null */
+  otherCostPerPiece: string | null;
   quoteDiff: string | null;
+  /** 单件毛利参考 = 报价 − 工序总价 − 单件其他成本 */
   referenceMargin: string | null;
+  /** 整单毛利参考 = 单件毛利 × 订单件数 */
+  referenceMarginTotal: string | null;
   basicInfoEnabled: boolean;
   otherCostsEnabled: boolean;
   stats: {

@@ -81,56 +81,62 @@ onMounted(async () => {
 
     <div class="card">
       <div class="card-head"><h3>报工记录</h3></div>
-      <table class="table">
-        <thead><tr><th>时间</th><th>款式</th><th>工序</th><th>捆号</th><th class="num">件数</th><th>状态</th></tr></thead>
-        <tbody>
-          <tr v-for="report in reports" :key="report.id">
-            <td class="hint">{{ formatDateTime(report.reportedAt) }}</td>
-            <td>{{ report.style.name }}</td>
-            <td>{{ report.process.name }}</td>
-            <td class="mono">#{{ report.bundle.bundleNo }}</td>
-            <td class="num">{{ report.bundle.quantity }}</td>
-            <td><span class="tag" :class="statusTone(report.status)">{{ statusText(report.status) }}</span></td>
-          </tr>
-          <tr v-if="reports.length === 0"><td colspan="6" class="empty">暂无报工</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>时间</th><th>款式</th><th>工序</th><th>捆号</th><th class="num">件数</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr v-for="report in reports" :key="report.id">
+              <td class="hint">{{ formatDateTime(report.reportedAt) }}</td>
+              <td>{{ report.style.name }}</td>
+              <td>{{ report.process.name }}</td>
+              <td class="mono">#{{ report.bundle.bundleNo }}</td>
+              <td class="num">{{ report.bundle.quantity }}</td>
+              <td><span class="tag" :class="statusTone(report.status)">{{ statusText(report.status) }}</span></td>
+            </tr>
+            <tr v-if="reports.length === 0"><td colspan="6" class="empty">暂无报工</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div class="card mt-16">
       <div class="card-head"><h3>工资（按款式）</h3></div>
-      <table class="table">
-        <thead><tr><th>款式</th><th class="num">件数</th><th class="num">金额</th><th>结算状态</th><th class="num">已结算金额</th><th>操作</th></tr></thead>
-        <tbody>
-          <tr v-for="wage in wages" :key="wage.styleId">
-            <td>{{ wage.styleName }}<div class="hint mono">{{ wage.styleNo }}</div></td>
-            <td class="num">{{ wage.quantity }}</td>
-            <td class="num mono"><strong>{{ money(wage.amount) }}</strong></td>
-            <td><span class="tag" :class="wage.settled ? 'tag-green' : 'tag-orange'">{{ wage.settled ? '已结算' : '未结算' }}</span></td>
-            <td class="num mono">{{ wage.settledAmount ? money(wage.settledAmount) : '-' }}</td>
-            <td>
-              <router-link v-if="wage.settled" class="btn btn-sm" to="/settlements">查看结算</router-link>
-              <span v-else class="muted">待结算</span>
-            </td>
-          </tr>
-          <tr v-if="wages.length === 0"><td colspan="6" class="empty">暂无工资</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>款式</th><th class="num">件数</th><th class="num">金额</th><th>结算状态</th><th class="num">已结算金额</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr v-for="wage in wages" :key="wage.styleId">
+              <td>{{ wage.styleName }}<div class="hint mono">{{ wage.styleNo }}</div></td>
+              <td class="num">{{ wage.quantity }}</td>
+              <td class="num mono"><strong>{{ money(wage.amount) }}</strong></td>
+              <td><span class="tag" :class="wage.settled ? 'tag-green' : 'tag-orange'">{{ wage.settled ? '已结算' : '未结算' }}</span></td>
+              <td class="num mono">{{ wage.settledAmount ? money(wage.settledAmount) : '-' }}</td>
+              <td>
+                <router-link v-if="wage.settled" class="btn btn-sm" to="/settlements">查看结算</router-link>
+                <span v-else class="muted">待结算</span>
+              </td>
+            </tr>
+            <tr v-if="wages.length === 0"><td colspan="6" class="empty">暂无工资</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div class="card mt-16">
       <div class="card-head"><h3>最近结算</h3></div>
-      <table class="table">
-        <thead><tr><th>时间</th><th>款式</th><th class="num">金额</th></tr></thead>
-        <tbody>
-          <tr v-for="item in employee.recentSettlements" :key="item.id">
-            <td class="hint">{{ formatDateTime(item.settledAt) }}</td>
-            <td>{{ item.styleName }} <span class="hint mono">{{ item.styleNo }}</span></td>
-            <td class="num mono">{{ money(item.totalAmount) }}</td>
-          </tr>
-          <tr v-if="employee.recentSettlements.length === 0"><td colspan="3" class="empty">暂无结算</td></tr>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="table">
+          <thead><tr><th>时间</th><th>款式</th><th class="num">金额</th></tr></thead>
+          <tbody>
+            <tr v-for="item in employee.recentSettlements" :key="item.id">
+              <td class="hint">{{ formatDateTime(item.settledAt) }}</td>
+              <td>{{ item.styleName }} <span class="hint mono">{{ item.styleNo }}</span></td>
+              <td class="num mono">{{ money(item.totalAmount) }}</td>
+            </tr>
+            <tr v-if="employee.recentSettlements.length === 0"><td colspan="3" class="empty">暂无结算</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
   <div v-else-if="loading" class="empty">加载中…</div>
