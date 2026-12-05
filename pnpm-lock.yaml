@@ -14,6 +14,9 @@ importers:
 
   apps/admin:
     dependencies:
+      '@element-plus/icons-vue':
+        specifier: ^2.3.2
+        version: 2.3.2(vue@3.5.46(typescript@6.0.3))
       vue:
         specifier: ^3.5.44
         version: 3.5.46(typescript@6.0.3)
@@ -169,6 +172,12 @@ importers:
       '@dcloudio/uni-mp-weixin':
         specifier: vue3
         version: 3.0.0-alpha-5030820261124002(debug@4.4.3(supports-color@7.2.0))(postcss@8.5.33)(rollup@4.68.8)(supports-color@7.2.0)(vue@3.4.21(typescript@5.6.3))
+      '@dcloudio/uni-ui':
+        specifier: ^1.5.12
+        version: 1.5.12
+      qrcode-generator:
+        specifier: ^2.0.4
+        version: 2.0.4
       vue:
         specifier: 3.4.21
         version: 3.4.21(typescript@5.6.3)
@@ -845,6 +854,9 @@ packages:
   '@dcloudio/uni-stat@3.0.0-alpha-5030820261124002':
     resolution: {integrity: sha512-AdcFmmc0Bf5cKoF7kKZMWSsQsJXGJyIi6m0EZOjxDhsjGzztrSEMoah4CV5QxNGXrbNZ3ENDlE+G8R0gYyD60A==}
 
+  '@dcloudio/uni-ui@1.5.12':
+    resolution: {integrity: sha512-mGDl2OZSz7D8xcUAzJegWDHOqB4MEFBSW9Esb/oJiu2/3Gk9+P/Z4bA4JZ9jv9VWBYbMrYwaTfK1Z728kABdYg==}
+
   '@dcloudio/vite-plugin-uni@3.0.0-alpha-5030820261124002':
     resolution: {integrity: sha512-2LUBvfmXYv/5j+8sfDPt6gjiHWceUjWAM6wn6uxvHspG8gi/XaK/Wl/kmaEkN292NmwEz+pnCbcVQhHjVx4+jQ==}
     engines: {node: '>=22.12.0'}
@@ -865,6 +877,11 @@ packages:
 
   '@electric-sql/pglite@0.4.3':
     resolution: {integrity: sha512-ichuWTgtd4mOM1G4SpyGJa5trT03lWbMypDV0fUXUCXg5hiHqVAz/bZyV68NqmkLB7WcYmj1RMJVSp8HV/v/ZQ==}
+
+  '@element-plus/icons-vue@2.3.2':
+    resolution: {integrity: sha512-OzIuTaIfC8QXEPmJvB4Y4kw34rSXdCJzxcD1kFStBvr8bK6X1zQAYDo0CNMjojnfTqRQCJ0I7prlErcoRiET2A==}
+    peerDependencies:
+      vue: ^3.2.0
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -4401,6 +4418,9 @@ packages:
   pure-rand@6.1.0:
     resolution: {integrity: sha512-bVWawvoZoBYpp6yIoQtQXHZjmz35RSVHnUOTefl8Vcjr8snTPY1wnpSPMWekcFwbxI6gtmT7rSYPFvz71ldiOA==}
 
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
+
   qrcode-reader@1.0.4:
     resolution: {integrity: sha512-rRjALGNh9zVqvweg1j5OKIQKNsw3bLC+7qwlnead5K/9cb1cEIAGkwikt/09U0K+2IDWGD9CC6SP7tHAjUeqvQ==}
 
@@ -6295,6 +6315,8 @@ snapshots:
       - ts-node
       - vue
 
+  '@dcloudio/uni-ui@1.5.12': {}
+
   '@dcloudio/vite-plugin-uni@3.0.0-alpha-5030820261124002(postcss@8.5.33)(rollup@4.68.8)(supports-color@7.2.0)(vite@5.2.8(@types/node@24.19.2)(lightningcss@1.33.0)(sass@1.108.2)(terser@5.51.4))(vue@3.4.21(typescript@5.6.3))':
     dependencies:
       '@babel/core': 7.25.2(supports-color@7.2.0)
@@ -6345,6 +6367,10 @@ snapshots:
       '@electric-sql/pglite': 0.4.3
 
   '@electric-sql/pglite@0.4.3': {}
+
+  '@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@6.0.3))':
+    dependencies:
+      vue: 3.5.46(typescript@6.0.3)
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
@@ -9784,6 +9810,8 @@ snapshots:
       ipaddr.js: 1.9.1
 
   pure-rand@6.1.0: {}
+
+  qrcode-generator@2.0.4: {}
 
   qrcode-reader@1.0.4: {}
 

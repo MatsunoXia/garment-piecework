@@ -106,6 +106,7 @@ model companies {
   employees                employees[]
   operation_logs           operation_logs[]
   process_templates        process_templates[]
+  process_groups           process_groups[]
   report_disputes          report_disputes[]
   style_number_counters    style_number_counters[]
   styles                   styles[]
@@ -357,7 +358,7 @@ model settlements {
   company_id               String                     @db.Uuid
   style_id                 String                     @db.Uuid
   employee_id              String                     @db.Uuid
-  total_amount             Decimal                    @db.Decimal(14, 2)
+  total_amount             Decimal                    @db.Decimal(14, 3)
   payment_method           String                     @db.VarChar(20)
   settled_at               DateTime                   @default(now()) @db.Timestamptz(6)
   operator_admin_id        String                     @db.Uuid
@@ -390,18 +391,20 @@ model style_number_counters {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model style_processes {
-  id           String    @id @db.Uuid
-  company_id   String    @db.Uuid
-  style_id     String    @db.Uuid
-  name         String    @db.VarChar(100)
-  group_name   String?   @db.VarChar(100)
-  unit_price   Decimal?  @db.Decimal(12, 3)
-  sort_order   Int       @default(0)
-  has_reported Boolean   @default(false)
-  created_at   DateTime  @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+  id           String            @id @db.Uuid
+  company_id   String            @db.Uuid
+  style_id     String            @db.Uuid
+  name         String            @db.VarChar(100)
+  group_name   String?           @db.VarChar(100)
+  unit_price   Decimal?          @db.Decimal(12, 3)
+  sort_order   Int               @default(0)
+  has_reported Boolean           @default(false)
+  created_at   DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime          @default(now()) @db.Timestamptz(6)
+  group_id     String?           @db.Uuid
   reports      reports[]
-  styles       styles    @relation(fields: [company_id, style_id], references: [company_id, id], onDelete: NoAction, onUpdate: NoAction)
+  styles       styles            @relation(fields: [company_id, style_id], references: [company_id, id], onDelete: NoAction, onUpdate: NoAction)
+  process_groups process_groups? @relation(fields: [company_id, group_id], references: [company_id, id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([company_id, id])
   @@unique([company_id, style_id, id])
@@ -425,26 +428,32 @@ model style_workshops {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model styles {
-  id                  String            @id @db.Uuid
-  company_id          String            @db.Uuid
-  style_no            String            @db.VarChar(20)
-  name                String            @db.VarChar(100)
-  remark              String?           @db.VarChar(200)
-  production_scope    String            @default("all") @db.VarChar(20)
-  status              String            @default("production") @db.VarChar(20)
-  created_by_admin_id String            @db.Uuid
-  created_at          DateTime          @default(now()) @db.Timestamptz(6)
-  updated_at          DateTime          @default(now()) @db.Timestamptz(6)
-  completed_at        DateTime?         @db.Timestamptz(6)
-  settled_at          DateTime?         @db.Timestamptz(6)
-  archived_at         DateTime?         @db.Timestamptz(6)
-  bundles             bundles[]
-  reports             reports[]
-  settlements         settlements[]
-  style_processes     style_processes[]
-  style_workshops     style_workshops[]
-  admins              admins            @relation(fields: [company_id, created_by_admin_id], references: [company_id, id], onDelete: NoAction, onUpdate: NoAction)
-  companies           companies         @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                     String                  @id @db.Uuid
+  company_id             String                  @db.Uuid
+  style_no               String                  @db.VarChar(20)
+  name                   String                  @db.VarChar(100)
+  remark                 String?                 @db.VarChar(200)
+  production_scope       String                  @default("all") @db.VarChar(20)
+  status                 String                  @default("production") @db.VarChar(20)
+  created_by_admin_id    String                  @db.Uuid
+  created_at             DateTime                @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime                @default(now()) @db.Timestamptz(6)
+  completed_at           DateTime?               @db.Timestamptz(6)
+  settled_at             DateTime?               @db.Timestamptz(6)
+  archived_at            DateTime?               @db.Timestamptz(6)
+  customer_name          String?                 @db.VarChar(50)
+  order_quantity         Int?
+  whole_garment_price    Decimal?                @db.Decimal(12, 3)
+  expected_delivery_date DateTime?               @db.Date
+  bundles                bundles[]
+  reports                reports[]
+  settlements            settlements[]
+  style_processes        style_processes[]
+  style_workshops        style_workshops[]
+  style_other_costs      style_other_costs[]
+  bundle_number_counters bundle_number_counters?
+  admins                 admins                  @relation(fields: [company_id, created_by_admin_id], references: [company_id, id], onDelete: NoAction, onUpdate: NoAction)
+  companies              companies               @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([company_id, id])
   @@unique([company_id, name])
@@ -466,4 +475,49 @@ model workshops {
 
   @@unique([company_id, id])
   @@unique([company_id, name])
+}
+
+model process_groups {
+  id              String            @id @db.Uuid
+  company_id      String            @db.Uuid
+  name            String            @db.VarChar(100)
+  sort_order      Int               @default(0)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  companies       companies         @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  style_processes style_processes[]
+
+  @@unique([company_id, id], map: "uq_process_groups_company_id")
+  @@unique([company_id, name], map: "uq_process_groups_company_name")
+  @@index([company_id, sort_order, name], map: "idx_process_groups_company")
+}
+
+model bundle_number_counters {
+  company_id String    @db.Uuid
+  style_id   String    @db.Uuid
+  last_no    Int       @default(0)
+  updated_at DateTime  @default(now()) @db.Timestamptz(6)
+  styles     styles    @relation(fields: [company_id, style_id], references: [company_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([company_id, style_id])
+}
+
+model style_other_costs {
+  id         String    @id @db.Uuid
+  company_id String    @db.Uuid
+  style_id   String    @db.Uuid
+  name       String    @db.VarChar(30)
+  amount     Decimal   @default(0) @db.Decimal(12, 3)
+  sort_order Int       @default(0)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at DateTime  @default(now()) @db.Timestamptz(6)
+  styles     styles    @relation(fields: [company_id, style_id], references: [company_id, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([company_id, style_id, name], map: "uq_style_other_costs_name")
+  @@index([company_id, style_id, sort_order], map: "idx_style_other_costs_style")
+}
+
+model schema_migrations {
+  name       String   @id @db.VarChar(200)
+  applied_at DateTime @default(now()) @db.Timestamptz(6)
 }
