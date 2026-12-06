@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue';
 import { onShow } from '@dcloudio/uni-app';
 
 import { api } from '../../../api';
+import BottomSheet from '../../../components/BottomSheet.vue';
 import type { StyleFeatures, WorkshopRow } from '../../../types';
 import { guard } from '../../../utils/auth';
 import { formatMoney, fromMilli, sumAmounts, toMilli } from '../../../utils/money';
@@ -92,6 +93,90 @@ function toggleWorkshop(id: string): void {
 
 function addProcess(): void {
   processes.value.push({ name: '', unitPrice: '' });
+}
+
+/* ---------------- 批量粘贴工序 ---------------- */
+const batchSample = ['平车 0.150', '上领 0.250', '上袖', '锁边 0.080'];
+const batchOpen = ref(false);
+const batchText = ref('');
+
+/**
+ * 与后端 parseProcessText 保持同一规则：
+ * - 一行一道工序；
+ * - 行尾最后一个空白分隔的 token 若为合法单价，则作为单价；
+ * - 其余部分整体作为名称（允许名称含空格）；
+ * - 没有行尾单价的按「未定价」处理，不是 0。
+ * 创建款式时还没有 styleId，无法调用后端预览接口，因此在前端做同样规则的解析。
+ */
+const batchParsed = computed(() => {
+  const items: Array<{ name: string; unitPrice: string; lineNo: number }> = [];
+  const errors: Array<{ lineNo: number; message: string }> = [];
+  const seen = new Set(
+    processes.value.map((item) => item.name.trim()).filter(Boolean),
+  );
+
+  String(batchText.value)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .forEach((rawLine, index) => {
+      const lineNo = index + 1;
+      const line = rawLine.trim();
+      if (!line) return;
+
+      const match = line.match(/\s+(-?\d+(?:\.\d+)?)$/);
+      let name = line;
+      let unitPrice = '';
+
+      if (match) {
+        unitPrice = match[1];
+        name = line.slice(0, match.index).trim();
+        if (!name) {
+          errors.push({ lineNo, message: '工序名称不能为空' });
+          return;
+        }
+        if (!/^\d{1,9}(\.\d{1,3})?$/.test(unitPrice)) {
+          errors.push({ lineNo, message: '单价必须是非负数，最多三位小数' });
+          return;
+        }
+      }
+
+      if (!name) {
+        errors.push({ lineNo, message: '工序名称不能为空' });
+        return;
+      }
+      if (name.length > 100) {
+        errors.push({ lineNo, message: '工序名称不能超过 100 个字符' });
+        return;
+      }
+      if (seen.has(name)) {
+        errors.push({ lineNo, message: `工序名称重复：${name}` });
+        return;
+      }
+
+      seen.add(name);
+      items.push({ name, unitPrice, lineNo });
+    });
+
+  return { items, errors };
+});
+
+function openBatch(): void {
+  batchText.value = '';
+  batchOpen.value = true;
+}
+
+function applyBatch(): void {
+  const { items } = batchParsed.value;
+  if (items.length === 0) {
+    toast('没有可添加的工序');
+    return;
+  }
+  processes.value.push(
+    ...items.map((item) => ({ name: item.name, unitPrice: item.unitPrice })),
+  );
+  toast(`已添加 ${items.length} 道工序`, 'success');
+  batchOpen.value = false;
+  batchText.value = '';
 }
 
 function removeProcess(index: number): void {
@@ -341,11 +426,14 @@ async function submit(): Promise<void> {
       <view class="card">
         <view class="row between">
           <view class="section-title" style="margin: 0">工序（可选）</view>
-          <text class="link" @click="addProcess">+ 添加一行</text>
+          <view class="head-links">
+            <text class="link" @click="openBatch">批量粘贴</text>
+            <text class="link" @click="addProcess">+ 添加一行</text>
+          </view>
         </view>
 
         <view v-if="processes.length === 0" class="muted small hint">
-          可先不录工序，创建后到详情页添加、批量粘贴或套用模板。
+          可先不录工序，创建后到详情页添加，或点右上「批量粘贴」一次录入多道。
         </view>
 
         <view v-for="(item, index) in processes" :key="index" class="process-row">
@@ -399,6 +487,60 @@ async function submit(): Promise<void> {
         创建后进入详情页设置工价、录入捆号。工序可以批量粘贴录入，也可以单条添加。
       </view>
 
+      <!-- 批量粘贴工序：创建前就能一次录入多道 -->
+      <BottomSheet
+        v-model:show="batchOpen"
+        title="批量粘贴工序"
+        :dirty="!!batchText"
+        max-height="80vh"
+        show-footer
+      >
+        <view class="muted small">
+          一行一道工序，行尾可写单价（留空=未定价）。例如：
+        </view>
+        <view class="batch-sample">
+          <view v-for="line in batchSample" :key="line">{{ line }}</view>
+        </view>
+        <textarea
+          :adjust-position="false"
+          v-model="batchText"
+          class="textarea"
+          style="margin-top: 16rpx"
+          maxlength="5000"
+          placeholder="平车 0.150&#10;上领 0.250&#10;上袖"
+        />
+
+        <view v-if="batchText.trim()" class="batch-summary">
+          <text>可添加 {{ batchParsed.items.length }} 道</text>
+          <text v-if="batchParsed.errors.length" class="danger-text">
+            跳过 {{ batchParsed.errors.length }} 行
+          </text>
+        </view>
+
+        <view v-if="batchParsed.errors.length" class="batch-errors">
+          <view
+            v-for="err in batchParsed.errors"
+            :key="`${err.lineNo}-${err.message}`"
+            class="danger-text small"
+          >
+            第 {{ err.lineNo }} 行：{{ err.message }}
+          </view>
+        </view>
+
+        <template #footer>
+          <view class="form-actions end">
+            <button class="btn ghost" @click="batchOpen = false">取消</button>
+            <button
+              class="btn primary"
+              :disabled="batchParsed.items.length === 0"
+              @click="applyBatch"
+            >
+              添加 {{ batchParsed.items.length }} 道
+            </button>
+          </view>
+        </template>
+      </BottomSheet>
+
       <button class="btn primary" :disabled="saving" @click="submit">
         {{ saving ? '创建中…' : '创建并进入详情' }}
       </button>
@@ -436,6 +578,36 @@ async function submit(): Promise<void> {
 .chip-row {
   display: flex;
   flex-wrap: wrap;
+}
+
+.head-links {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.batch-sample {
+  margin-top: 12rpx;
+  padding: 16rpx 18rpx;
+  border-radius: $radius-control;
+  background: $c-bg;
+  color: $c-text-sub;
+  font-size: $font-tag;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.batch-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16rpx;
+  font-size: $font-tag;
+  color: $c-text-sub;
+}
+
+.batch-errors {
+  margin-top: 10rpx;
 }
 
 .process-row {

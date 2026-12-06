@@ -179,22 +179,22 @@ async function openDetail(row: WageRow): Promise<void> {
         </view>
 
         <view class="section-title">工序汇总</view>
-        <view v-for="process in detail.processes" :key="process.styleProcessId" class="line">
+        <view v-for="process in detail ? detail.processes : []" :key="process.styleProcessId" class="line">
           <view class="line-name">{{ process.processName }}</view>
           <view class="muted small">{{ process.quantity }} 件 × ¥{{ process.unitPrice }}</view>
           <view class="amount">¥{{ formatMoney(process.amount) }}</view>
         </view>
-        <view v-if="detail.processes.length === 0" class="empty-state">暂无工序明细</view>
+        <view v-if="detail && detail.processes.length === 0" class="empty-state">暂无工序明细</view>
 
         <view class="section-title">报工明细</view>
-        <view v-for="report in detail.reports" :key="report.reportId" class="line">
+        <view v-for="report in detail ? detail.reports : []" :key="report.reportId" class="line">
           <view class="line-name">{{ report.processName }} · 捆号 {{ report.bundleNo }}</view>
           <view class="muted small">{{ report.quantity }} 件 × ¥{{ report.unitPrice }}</view>
           <view class="amount">¥{{ formatMoney(report.amount) }}</view>
         </view>
-        <view v-if="detail.reports.length === 0" class="empty-state">暂无报工明细</view>
+        <view v-if="detail && detail.reports.length === 0" class="empty-state">暂无报工明细</view>
 
-        <view v-if="detail.settlement" class="alert warn settlement-tip">
+        <view v-if="detail && detail.settlement" class="alert warn settlement-tip">
           已结算 ¥{{ formatMoney(detail.settlement.totalAmount) }}（{{ statusText(detail.settlement.paymentMethod) }}）。
           如工价调整，系统金额会更新，实际已发放金额请与管理员核对。
         </view>

@@ -992,11 +992,11 @@ function priceText(value: string | null): string {
         <!-- <button class="btn sm" :disabled="!isProduction" @click="applyTemplate">套用模板</button> -->
       </view>
 
-      <view v-if="detail.processes.length === 0" class="empty-state">
+      <view v-if="detail && detail.processes.length === 0" class="empty-state">
         还没有工序，先单条添加或批量粘贴录入
       </view>
 
-      <view v-for="(process, index) in detail.processes" :key="process.id" class="card process-card">
+      <view v-for="(process, index) in detail ? detail.processes : []" :key="process.id" class="card process-card">
         <view class="row between">
           <view>
             <view class="process-name">{{ process.name }}</view>
@@ -1382,7 +1382,7 @@ function priceText(value: string | null): string {
       <view class="muted small hint">未定价工序不能报工，也不能把款式标记为完成。</view>
 
       <template #footer>
-        <view class="form-actions">
+        <view class="form-actions end">
           <button class="btn ghost" @click="processOpen = false">取消</button>
           <button class="btn primary" :disabled="saving" @click="saveProcess">
             {{ saving ? '保存中…' : '保存' }}
@@ -1397,6 +1397,7 @@ function priceText(value: string | null): string {
         一行一道工序；行尾数字作为单价，没有数字表示未定价。例如：平车 0.150 / 上袖
       </view>
       <textarea
+          :adjust-position="false"
         v-model="batchText"
         class="textarea"
         style="margin-top: 16rpx"
@@ -1425,7 +1426,7 @@ function priceText(value: string | null): string {
       </view>
 
       <template #footer>
-        <view class="form-actions">
+        <view class="form-actions end">
           <button class="btn ghost" @click="batchOpen = false">取消</button>
           <button
             class="btn primary"
@@ -1660,6 +1661,7 @@ function priceText(value: string | null): string {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 12rpx;
   margin-bottom: 16rpx;
 }

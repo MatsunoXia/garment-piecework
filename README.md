@@ -27,15 +27,9 @@ garment-piecework/
 ├── apps/
 │   ├── api/            # NestJS API（全部业务规则）
 │   │   ├── prisma/schema.prisma
-│   │   ├── prisma/migrations/
-│   │   │   ├── 0001_settlement_recalculation.sql          # 不批准执行
-│   │   │   ├── 0002_process_groups_and_nullable_price.sql # 待执行
-│   │   │   ├── 0003_bundle_number_counters.sql            # 待执行
-│   │   │   └── 0004_style_basic_info_and_other_costs.sql  # 待执行
 │   │   └── src/
 │   ├── admin/          # Web 管理后台（管理员，17 个业务页面）
 │   └── miniprogram/    # uni-app 小程序（员工与管理员共用，23 个页面）
-├── docs/               # 需求、数据库、架构、实施计划、交付说明与审查报告
 ├── AGENTS.md           # 项目开发规则
 └── pnpm-workspace.yaml
 ```
@@ -187,37 +181,7 @@ pnpm build:mp     # 生产构建到 apps/miniprogram/dist/build/mp-weixin
 
 ---
 
-## 六、数据库迁移（重要：全部未执行）
-
-当前数据库仍是 V1.0 结构。仓库内有三个迁移文件，**均未执行**：
-
-| 迁移 | 内容 | 状态 |
-|---|---|---|
-| `0001_settlement_recalculation.sql` | 已结算金额重算、结算修正、移除不可变触发器 | **不批准执行**（与最新工资规则冲突） |
-| `0002_process_groups_and_nullable_price.sql` | 公司级工序分组、`group_id` 可空关联、`unit_price` 允许 NULL、完工后仅允许改价/分组 | 已编写，待批准；执行前需备份并在测试库验证 |
-| `0003_bundle_number_counters.sql` | `bundle_number_counters` 表、按款回填历史最大编号、编号只增不减 | 已编写，待批准；执行前需备份并在测试库验证 |
-| `0004_style_basic_info_and_other_costs.sql` | 款式经营信息（客户公司、订单件数、整件报价、预计交期）+ `style_other_costs` 其他成本子表 | 已编写，待批准；执行前需备份并在测试库验证 |
-
-**迁移前当前库可完成**：建公司、建款（未定价会临时按 0 保存并提示）、有价工序的文本批量录入、捆号（编号在“最大编号被删除”的极端情况下可能复用）、报工、审核、争议、工资统计、首次结算与批量结算。单独新增/批量保存未定价工序会返回 `PRICE_NULL_MIGRATION_REQUIRED`，提示先执行迁移 0002。款式经营信息（客户公司/件数/报价/交期/其他成本）在 0004 执行前只读降级，写入返回 `STYLE_BASIC_MIGRATION_REQUIRED`。
-
-**执行 0002/0003/0004 后启用**：真正的未定价（NULL 与 0 区分）、公司级工序分组、完工后仅改价、捆号编号严格只增不减、款式经营信息与成本编辑。
-
-**本期明确不做**：已结算金额重算、结算修正、重新开启、差额补发；即使将来执行 0001 也不启用这些入口。
-
-执行前必须：备份数据库 → 在测试库验证 → 由项目负责人确认。示例：
-
-```bash
-psql "postgresql://用户:密码@localhost:5432/garment_piecework" \
-  -f apps/api/prisma/migrations/0002_process_groups_and_nullable_price.sql
-psql "postgresql://用户:密码@localhost:5432/garment_piecework" \
-  -f apps/api/prisma/migrations/0003_bundle_number_counters.sql
-```
-
-> 不要执行 `0001_settlement_recalculation.sql`。
-
----
-
-## 七、验证命令
+## 六、验证命令
 
 ```bash
 pnpm type-check     # API tsc + 小程序 vue-tsc + Web 构建（含 vue-tsc）
@@ -236,20 +200,3 @@ pnpm build:mp
 - `pnpm build:api`、`pnpm build:mp`：通过
 - 本地启动 API 后真实接口冒烟：工序分组迁移提示、工序文本预览、未定价批量拒绝、捆号文本预览、捆号状态、结算修正禁用、已结算款式拒绝改价；冒烟前后数据量一致（详见 `docs/统一实施交付报告.md`）
 
----
-
-## 八、已知限制
-
-1. **迁移未执行**：0002/0003/0004 未批准执行；未定价、分组、严格不复用编号、款式经营信息与成本均使用兼容降级或明确提示，见第六节。
-2. **结算金额精度**：`settlements.total_amount` 仍为 `NUMERIC(14,2)`，明细为三位小数；工资页同时展示“当前计算金额”和“已结算金额”。
-3. **不提供结算修正**：已结算记录不可修改、不可删除、不重算；如线下发现差额，由管理员线下处理，系统不记录差额补发。
-4. **改价范围**：生产中、已完成未结算款式可改价；已结算、已归档款式禁止改价。改价只影响未结算工资。
-5. **未定价兼容**：0002 执行前，建款时的未定价工序会以 0 临时保存并提示；单独/批量新增未定价工序返回迁移提示。
-6. **小程序开发登录**：正式发布前需关闭 `ENABLE_DEV_LOGIN` 并设置 `ENABLE_DEV_UI=false`。
-7. **金额舍入**：明细金额 = 数量 × 单价（三位小数，数据库检查约束要求精确等于）；总额为明细之和，未额外引入四舍五入规则。
-
----
-
-## 九、冒烟测试数据
-
-端到端验证在开发库中创建了少量测试数据（公司名含「冒烟测试」「争议测试」）。如需清理，请先确认后按公司维度删除；**不要**直接清空业务表。生产环境请勿执行冒烟脚本。

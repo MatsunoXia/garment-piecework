@@ -487,15 +487,15 @@ function back(): void {
         <view class="role-icon">员</view>
         <view class="role-text">
           <view class="role-name">我是员工</view>
-          <view class="role-desc">用管理员发的邀请链接加入，报工并看工资</view>
+          <view class="role-desc">用管理员的邀请口令加入，报工、看工资</view>
         </view>
         <view class="role-arrow">›</view>
       </view>
 
-      <view class="links">
+      <!-- <view class="links">
         <text class="link" @click="goInvitePage">有管理员邀请？</text>
         <text class="link" @click="showDev = !showDev">{{ showDev ? '收起本地调试' : '本地开发调试' }}</text>
-      </view>
+      </view> -->
 
       <view v-if="showDev" class="dev-box">
         <!-- 首选：直接点库里已有的身份，员工不需要先绑定微信 -->
@@ -541,15 +541,11 @@ function back(): void {
         </view>
         <view class="reset-link" @click="resetLocal">清除本地登录，重新走首次进入</view>
       </view>
-
-      <view class="tip">
-        已创建过账号的微信会自动识别身份并进入对应界面，无需再次选择。
-      </view>
     </view>
 
     <!-- 老板：创建公司 -->
     <view v-else-if="view === 'boss'" class="body">
-      <view class="back" @click="back"> < 返回身份选择</view>
+      <view class="back" @click="back">‹ 返回身份选择</view>
       <view class="form-title">创建公司</view>
       <view class="form-sub">你将自动成为创始管理员</view>
 
@@ -583,20 +579,20 @@ function back(): void {
 
     <!-- 员工：加入公司 -->
     <view v-else-if="view === 'employee'" class="body">
-      <view class="back" @click="back"> < 返回身份选择</view>
+      <view class="back" @click="back">‹ 返回身份选择</view>
       <view class="form-title">加入公司</view>
       <view class="form-sub">打开管理员发的邀请链接会自动带入口令；也可手动填写</view>
 
       <view class="card">
         <view class="field">
           <view class="field-label">你的姓名</view>
-          <input v-model="employeeForm.name" class="input" maxlength="50" placeholder="用于工资统计，请填真实姓名" confirm-type="next" :adjust-position="true" cursor-spacing="20" />
+          <input v-model="employeeForm.name" class="input" maxlength="50" placeholder="请填真实姓名" confirm-type="next" :adjust-position="true" cursor-spacing="20" />
         </view>
         <view class="field" style="margin-bottom: 0">
           <view class="field-label">邀请口令</view>
           <input v-model="employeeForm.inviteCode" class="input" maxlength="32" placeholder="点邀请链接会自动填入" confirm-type="done" :adjust-position="true" cursor-spacing="20" />
           <view class="muted small" style="margin-top: 8rpx">
-            由管理员在公司资料里生成，员工加入专用；不是 C 开头的公司编号。
+            由管理员在公司资料里生成，员工加入专用。
           </view>
         </view>
       </view>
@@ -605,7 +601,7 @@ function back(): void {
       <view v-if="previewName" class="alert info">校验通过，将加入：{{ previewName }}</view>
 
       <view class="alert warn">
-        加入后由管理员分配车间。员工编号由系统自动分配。同一微信只能绑定一名员工。
+        员工编号由系统自动分配。同一微信只能绑定一名员工。
       </view>
 
       <button class="btn primary" :disabled="loading" @click="submitEmployee">

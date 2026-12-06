@@ -142,6 +142,8 @@ page {
   font-weight: 500;
   line-height: 1;
   border: none;
+  margin-left: 0;
+  margin-right: 0;
 
   &::after {
     border: none;
@@ -189,6 +191,22 @@ page {
 
   .btn {
     flex: 1;
+  }
+}
+
+/**
+ * 弹窗底部按钮靠右：取消在左、主操作在右，按内容宽度排布，不撑满整行。
+ * 用于「新增工序 / 批量工序」这类只有一个主操作的轻量弹窗。
+ */
+.form-actions.end {
+  justify-content: flex-end;
+
+  .btn {
+    flex: 0 0 auto;
+    min-width: 180rpx;
+    /* 微信 button 默认 margin-left/right:auto，会把按钮推到中间 */
+    margin-left: 0;
+    margin-right: 0;
   }
 }
 
@@ -413,6 +431,11 @@ page {
 .error-state {
   text-align: center;
   padding: 72rpx 32rpx;
+
+  .btn {
+    margin-left: auto;
+    margin-right: auto;
+  }
 
   .error-text {
     color: $c-danger;

@@ -345,7 +345,7 @@ async function removeBundle(bundle: BundleStatusData['bundles'][number]): Promis
 
     <!-- 空 -->
     <view v-else-if="!data" class="empty-state">请选择款式后查看捆号</view>
-    <view v-else-if="data.bundles.length === 0" class="empty-state">
+    <view v-else-if="data && data.bundles.length === 0" class="empty-state">
       还没有捆号
       <view v-if="selectedStyle?.status === 'production'" class="small" style="margin-top: 12rpx">
         点击「单条录入」或「文本批量」开始录入
@@ -437,11 +437,11 @@ async function removeBundle(bundle: BundleStatusData['bundles'][number]): Promis
           <text>共 {{ preview.totalBundles }} 捆 / {{ preview.totalPieces }} 件</text>
           <text :class="preview.errors.length ? 'danger-text' : 'muted'">{{ preview.errors.length }} 个错误</text>
         </view>
-        <view v-for="item in preview.items" :key="`${item.lineNo}-${item.proposedBundleNo}`" class="preview-row">
+        <view v-for="item in preview ? preview.items : []" :key="`${item.lineNo}-${item.proposedBundleNo}`" class="preview-row">
           <text>#{{ item.proposedBundleNo }} · {{ item.size || '均码' }}</text>
           <text>{{ item.quantity }} 件</text>
         </view>
-        <view v-for="err in preview.errors" :key="`${err.lineNo}-${err.message}`" class="danger-text small">
+        <view v-for="err in preview ? preview.errors : []" :key="`${err.lineNo}-${err.message}`" class="danger-text small">
           第 {{ err.lineNo }} 行：{{ err.message }}
         </view>
         <view class="muted small" style="margin-top: 10rpx">{{ preview.notice }}</view>

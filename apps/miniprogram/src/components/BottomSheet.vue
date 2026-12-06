@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 
 /**
  * 统一底部弹窗。
@@ -56,7 +56,8 @@ let sequence = 0;
 const instanceId = `bottom-sheet-${Date.now()}-${++sequence}`;
 
 const visible = ref(false);
-const entering = ref(false);
+/** 关闭中：仅用于播放退场动画，不参与「是否可见」的判断 */
+const closing = ref(false);
 const keyboardHeight = ref(0);
 const savedScrollTop = ref(0);
 
@@ -64,18 +65,22 @@ let closeTimer: ReturnType<typeof setTimeout> | null = null;
 let dirtyConfirming = false;
 
 const panelStyle = computed(() => {
-  const style: Record<string, string> = {
-    maxHeight: props.maxHeight,
+  const kb = keyboardHeight.value;
+  if (kb <= 0) return { maxHeight: props.maxHeight };
+  // 键盘弹起时把面板整体抬到键盘上方，并压缩高度，避免顶部被挤出屏幕
+  return {
+    bottom: `${kb}px`,
+    maxHeight: `calc(100vh - ${kb}px - 120rpx)`,
   };
-  if (keyboardHeight.value > 0) {
-    style.paddingBottom = `${keyboardHeight.value}px`;
-  }
-  return style;
 });
 
 const bodyHeight = computed(() => {
   // 头部约 90rpx；有吸底按钮区时再预留约 190rpx（含安全区）
   const reserved = props.showFooter ? '280rpx' : '180rpx';
+  const kb = keyboardHeight.value;
+  if (kb > 0) {
+    return `calc(100vh - ${kb}px - 120rpx - ${reserved})`;
+  }
   return `calc(${props.maxHeight} - ${reserved})`;
 });
 
@@ -131,21 +136,22 @@ function restoreScrollTop(): void {
 function openSheet(): void {
   clearCloseTimer();
   rememberScrollTop();
+  closing.value = false;
+  // 面板默认就在可视位置，入场动画交给 CSS keyframes。
+  // 不再用 nextTick 切类控制可见性：小程序端 nextTick 早于真实渲染，
+  // 一旦类名没生效，面板会停在 translateY(100%) 上，表现为「点了没反应且无报错」。
   visible.value = true;
   bindKeyboard();
-  // 先渲染到隐藏态，再切到进入态，保证 transition 生效
-  void nextTick(() => {
-    entering.value = true;
-  });
   uni.$emit(OPEN_EVENT, instanceId);
 }
 
 function hideSheet(): void {
-  entering.value = false;
+  closing.value = true;
   unbindKeyboard();
   clearCloseTimer();
   closeTimer = setTimeout(() => {
     visible.value = false;
+    closing.value = false;
     closeTimer = null;
     restoreScrollTop();
   }, ANIMATION_MS);
@@ -220,7 +226,7 @@ watch(
 </script>
 
 <template>
-  <view v-if="visible" class="bs-root" :class="{ 'bs-active': entering }">
+  <view v-if="visible" class="bs-root" :class="{ 'bs-closing': closing }">
     <!-- 遮罩：只做遮罩，不通过 @click.self 关闭 -->
     <view class="bs-mask" @click="onMaskTap" @touchmove.stop.prevent="noop"></view>
 
@@ -264,8 +270,15 @@ watch(
   left: 0;
   background: $c-mask;
   z-index: $z-mask;
-  opacity: 0;
-  transition: opacity 180ms ease;
+  /* 默认可见：入场靠 keyframes，退场靠 .bs-closing，不依赖 JS 切类时机 */
+  opacity: 1;
+  animation: bs-mask-in 180ms ease;
+}
+
+@keyframes bs-mask-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .bs-panel {
@@ -280,9 +293,16 @@ watch(
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transform: translateY(100%);
+  transform: translateY(0);
   transition: transform 180ms ease;
+  animation: bs-panel-in 180ms ease;
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+@keyframes bs-panel-in {
+  from {
+    transform: translateY(100%);
+  }
 }
 
 /* footer 自带安全区内边距，panel 不再重复留白 */
@@ -290,12 +310,15 @@ watch(
   padding-bottom: 0;
 }
 
-.bs-active .bs-mask {
-  opacity: 1;
+/* 退场：由 .bs-closing 触发，180ms 后组件卸载 */
+.bs-closing .bs-mask {
+  opacity: 0;
+  transition: opacity 180ms ease;
 }
 
-.bs-active .bs-panel {
-  transform: translateY(0);
+.bs-closing .bs-panel {
+  transform: translateY(100%);
+  animation: none;
 }
 
 .bs-head {

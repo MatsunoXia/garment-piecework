@@ -553,12 +553,9 @@ async function remove(row: ReportRow): Promise<void> {
   grid-template-columns: 1fr 1fr;
   gap: 12rpx;
   margin-top: 14rpx;
-}
-
-/* 栅格子项必须可收缩：否则选中长款式名会把右侧工序控件挤出屏幕 */
-.filter-grid > * {
   min-width: 0;
 }
+
 
 .search-clear {
   color: $c-text-sub;

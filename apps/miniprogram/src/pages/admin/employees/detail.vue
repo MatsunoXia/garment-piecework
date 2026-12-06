@@ -136,7 +136,7 @@ function copy(value: string): void {
           <view class="name">{{ detail.name }}</view>
           <view class="muted small">{{ detail.employeeNo }} · {{ detail.status === 'active' ? '正常' : '已停用' }}</view>
         </view>
-        <button class="btn sm" :class="{ danger: detail.status === 'active' }" @click="toggleStatus">
+        <button class="btn sm" :class="{ danger: detail && detail.status === 'active' }" @click="toggleStatus">
           {{ detail.status === 'active' ? '停用' : '启用' }}
         </button>
       </view>

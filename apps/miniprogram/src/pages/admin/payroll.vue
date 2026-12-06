@@ -187,17 +187,17 @@ async function openDetail(row: SummaryRow): Promise<void> {
         </view>
 
         <view class="section-title">工序汇总</view>
-        <view v-for="process in detail.processes" :key="process.styleProcessId" class="line">
+        <view v-for="process in detail ? detail.processes : []" :key="process.styleProcessId" class="line">
           <view class="line-main">
             <view>{{ process.processName }}</view>
             <view class="muted small">{{ process.quantity }} 件 × ¥{{ process.unitPrice }}</view>
           </view>
           <view class="amount">¥{{ formatMoney(process.amount) }}</view>
         </view>
-        <view v-if="detail.processes.length === 0" class="muted small">暂无工序明细</view>
+        <view v-if="detail && detail.processes.length === 0" class="muted small">暂无工序明细</view>
 
         <view class="section-title">报工明细</view>
-        <view v-for="report in detail.reports" :key="report.reportId" class="line">
+        <view v-for="report in detail ? detail.reports : []" :key="report.reportId" class="line">
           <view class="line-main">
             <view>{{ report.processName }} · 捆号 {{ report.bundleNo }}</view>
             <view class="muted small">
@@ -207,7 +207,7 @@ async function openDetail(row: SummaryRow): Promise<void> {
           <view class="amount">¥{{ formatMoney(report.amount) }}</view>
         </view>
 
-        <view v-if="detail.settlement" class="alert warn" style="margin-top: 20rpx">
+        <view v-if="detail && detail.settlement" class="alert warn" style="margin-top: 20rpx">
           已结算 ¥{{ formatMoney(detail.settlement.totalAmount) }}（{{ statusText(detail.settlement.paymentMethod) }}，{{ formatDateTime(detail.settlement.settledAt) }}）
         </view>
         <view class="muted small" style="margin-top: 16rpx">
