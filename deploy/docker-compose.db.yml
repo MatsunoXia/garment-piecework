@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: piecework-postgres
+    restart: unless-stopped
+    env_file:
+      - .env.db
+    volumes:
+      - /opt/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - piecework-network
+
+networks:
+  piecework-network:
+    name: piecework-network
+    driver: bridge
+

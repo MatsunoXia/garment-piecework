@@ -1,0 +1,19 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    container_name: piecework-api
+    restart: unless-stopped
+    env_file:
+      - .env.api
+    environment:
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - piecework-network
+
+networks:
+  piecework-network:
+    external: true
